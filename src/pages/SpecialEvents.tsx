@@ -13,6 +13,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Share2,
   Shuffle,
   Sparkles,
   Trash2,
@@ -70,6 +71,8 @@ import {
   type TeamScoreSummary,
 } from '../lib/special-events'
 import { Dialog, DivisionSeg, MoneyInput, PageHead, Seg, Stat, Toggle, fmtDate, money, ordinal } from '../components/ui'
+import ShareRecapDialog from '../components/ShareRecapDialog'
+import { formatSpecialEventRecap } from '../lib/share-recap'
 
 const SPECIAL_STEPS: { status: SpecialStatus; label: string }[] = [
   { status: 'checkin', label: '1. Check-in & Pools' },
@@ -164,6 +167,7 @@ export default function SpecialEvents() {
   const [tabChoice, setTabChoice] = useState<'auto' | 'current' | 'history'>('auto')
   const [historyDetailId, setHistoryDetailId] = useState<string | null>(null)
   const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null)
+  const [shareRecapOpen, setShareRecapOpen] = useState(false)
 
   const liveEvents = useMemo(() => events.filter(e => e.status !== 'complete'), [events])
   const completedEvents = useMemo(() => filterHistorySpecialEvents(events), [events])
@@ -1720,45 +1724,62 @@ export default function SpecialEvents() {
                   : 'Adjust paid places, settle any cash-place ties by playoff if needed, and assign Ace / CTP.'}
               </p>
             </div>
-            {isAdmin && event.status === 'results' && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button
-                className="btn btn-primary"
-                disabled={overPurse}
-                onClick={async () => {
-                  const warnings: string[] = []
-                  if (rankings.unfinishedCount > 0) {
-                    warnings.push(`${rankings.unfinishedCount} team${rankings.unfinishedCount === 1 ? ' still has' : 's still have'} incomplete holes`)
-                  }
-                  if (finances.unpaidCount > 0) {
-                    warnings.push(`${finances.unpaidCount} player${finances.unpaidCount === 1 ? ' is' : 's are'} still marked unpaid`)
-                  }
-                  if (finances.acePot > 0 && event.aceResolution.mode === 'pending') {
-                    warnings.push(`Ace / CTP pot (${money(finances.acePot)}) is still Pending`)
-                  }
-                  const note =
-                    warnings.length > 0
-                      ? ` Heads up: ${warnings.join('; ')}.`
-                      : ''
-                  const ok = await askConfirm(
-                    `Finalize this special event? Card PIN scoring will lock and official results will be posted to History.${note}`,
-                    { title: 'Finalize Special Event?', confirmLabel: 'Finalize Event' },
-                  )
-                  if (ok) {
-                    const saved = await saveEvent({ ...event, status: 'complete' })
-                    if (saved) {
-                      selectEvent(null)
-                      setExpandedTeamId(null)
-                      setTabChoice('history')
-                      setHistoryDetailId(event.id)
-                      reportInfo(`${event.name} finalized.`)
-                    }
-                  }
-                }}
+                type="button"
+                className="btn"
+                onClick={() => setShareRecapOpen(true)}
               >
-                <Check size={16} /> Finalize Event
+                <Share2 size={15} /> Share Results
               </button>
-            )}
+              {isAdmin && event.status === 'results' && (
+                <button
+                  className="btn btn-primary"
+                  disabled={overPurse}
+                  onClick={async () => {
+                    const warnings: string[] = []
+                    if (rankings.unfinishedCount > 0) {
+                      warnings.push(`${rankings.unfinishedCount} team${rankings.unfinishedCount === 1 ? ' still has' : 's still have'} incomplete holes`)
+                    }
+                    if (finances.unpaidCount > 0) {
+                      warnings.push(`${finances.unpaidCount} player${finances.unpaidCount === 1 ? ' is' : 's are'} still marked unpaid`)
+                    }
+                    if (finances.acePot > 0 && event.aceResolution.mode === 'pending') {
+                      warnings.push(`Ace / CTP pot (${money(finances.acePot)}) is still Pending`)
+                    }
+                    const note =
+                      warnings.length > 0
+                        ? ` Heads up: ${warnings.join('; ')}.`
+                        : ''
+                    const ok = await askConfirm(
+                      `Finalize this special event? Card PIN scoring will lock and official results will be posted to History.${note}`,
+                      { title: 'Finalize Special Event?', confirmLabel: 'Finalize Event' },
+                    )
+                    if (ok) {
+                      const saved = await saveEvent({ ...event, status: 'complete' })
+                      if (saved) {
+                        selectEvent(null)
+                        setExpandedTeamId(null)
+                        setTabChoice('history')
+                        setHistoryDetailId(event.id)
+                        reportInfo(`${event.name} finalized.`)
+                      }
+                    }
+                  }}
+                >
+                  <Check size={16} /> Finalize Event
+                </button>
+              )}
+            </div>
           </div>
+
+          {shareRecapOpen && (
+            <ShareRecapDialog
+              title={event.name}
+              initialText={formatSpecialEventRecap(event)}
+              onClose={() => setShareRecapOpen(false)}
+            />
+          )}
 
           {rankings.unfinishedCount > 0 && event.status !== 'complete' && (
             <div className="notice section" style={{ marginBottom: 16 }}>

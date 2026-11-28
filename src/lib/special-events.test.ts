@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { formatSpecialEventRecap } from './share-recap'
 import {
   GATEWAY_TRINITY_18_HOLES,
   addCardToEvent,
@@ -447,6 +448,15 @@ const p = (id: string, name: string, pool: SpecialPool, paid = true): SpecialPar
     matchSpecialEventForSchedule({ event_date: '2026-11-27', status: 'complete' }, [doneSpecial]),
     null,
   )
+
+  // Social media recap formatting includes standings, payouts, and playoff summary
+  const recap = formatSpecialEventRecap(withPlayoff)
+  assert.match(recap, /Black Friday Draw Dubs/)
+  assert.match(recap, /1st:/)
+  assert.match(recap, /\$140/)
+  assert.match(recap, /\$70/)
+  assert.match(recap, /Won in 3-hole playoff/)
+  assert.match(recap, /Playoff \(Extra-Holes Sudden Death\)/)
 }
 
 console.log('Special events tests passed ✔')

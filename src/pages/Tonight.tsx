@@ -13,6 +13,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Share2,
   Shuffle,
   Sparkles,
   Trophy,
@@ -25,6 +26,8 @@ import {
 import { useData, must } from '../lib/store'
 import { useSpecialEvents } from '../lib/special-events-store'
 import { matchSpecialEventForSchedule } from '../lib/special-events'
+import ShareRecapDialog from '../components/ShareRecapDialog'
+import { formatPuttNightRecap } from '../lib/share-recap'
 import { supabase } from '../lib/supabase'
 import { askConfirm, messageOf, reportError, reportInfo } from '../lib/notify'
 import {
@@ -298,6 +301,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
   const [correctionDrafts, setCorrectionDrafts] = useState<Record<string, CorrectionDraft | null>>({})
   const [correctionError, setCorrectionError] = useState<string | null>(null)
   const [reopenedDivisions, setReopenedDivisions] = useState<Record<string, boolean>>({})
+  const [shareRecapText, setShareRecapText] = useState<string | null>(null)
   const autoAwardDismissedRef = useRef<Set<string>>(new Set())
   const autoAwardAppliedRef = useRef<Set<string>>(new Set())
 
@@ -3098,33 +3102,77 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                 {openingNight && ' High score on this first night sets the season record and pays $0.'}
               </p>
             </div>
-            {isAdmin && event.status !== 'complete' && !isWeek1Locked && (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {!isDivisionClosed && (
-                  <>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  const priorLedger = ledger.filter(r => r.event_id !== event.id)
+                  const eventPostedLedger = ledger.filter(r => r.event_id === event.id)
+                  const tagPlan = isOpeningTagNight(events, event.id) ? 'opening' : 'redistribute'
+                  const buildDiv = (d: Division) => {
+                    const divList = entries.filter(e => e.event_id === event.id && e.division === d)
+                    const res = divisionResult({
+                      division: d,
+                      entries: divList,
+                      payoutPlaces: (d === 'M' ? event.payouts_men : event.payouts_women) ?? [],
+                      settings,
+                      balances: balances(priorLedger, d),
+                      barMatch: barOf(event, d),
+                      priorRecord: priorRecords[d],
+                      openingNight,
+                      cohort: otherDivisionNights(d, event.id, entries, ledger),
+                      tagPlan,
+                      inTags,
+                    })
+                    const closed =
+                      event.status === 'complete' ||
+                      (d === 'M' ? Boolean(event.pp_closed_men) : Boolean(event.pp_closed_women))
+                    return { division: d, result: res, isClosed: closed, postedLedger: eventPostedLedger }
+                  }
+                  setShareRecapText(
+                    formatPuttNightRecap({
+                      event,
+                      playerById,
+                      divisions: [buildDiv('M'), buildDiv('W')],
+                    }),
+                  )
+                }}
+              >
+                <Share2 size={15} /> Share Results
+              </button>
+              {isAdmin && event.status !== 'complete' && !isWeek1Locked && !isDivisionClosed && (
+                <>
+                  <button
+                    className="btn btn-primary"
+                    disabled={isFinalizing || overPool || divisionDeficit > 0}
+                    onClick={() => void handleCloseDivision(division)}
+                  >
+                    <Lock size={16} /> {isFinalizing ? `Closing ${division === 'M' ? "Men's" : "Women's"}...` : `Close ${division === 'M' ? "Men's" : "Women's"} Division`}
+                  </button>
+                  {payoutProblem === 'over' && divisionDeficit <= 0 && (
                     <button
-                      className="btn btn-primary"
-                      disabled={isFinalizing || overPool || divisionDeficit > 0}
-                      onClick={() => void handleCloseDivision(division)}
+                      type="button"
+                      className="btn"
+                      style={{ borderColor: 'var(--orange)', color: 'var(--orange)' }}
+                      disabled={isFinalizing}
+                      onClick={() => void handleCloseDivision(division, { overrideOverPool: true })}
                     >
-                      <Lock size={16} /> {isFinalizing ? `Closing ${division === 'M' ? "Men's" : "Women's"}...` : `Close ${division === 'M' ? "Men's" : "Women's"} Division`}
+                      Override & Close (Adjust Pots)
                     </button>
-                    {payoutProblem === 'over' && divisionDeficit <= 0 && (
-                      <button
-                        type="button"
-                        className="btn"
-                        style={{ borderColor: 'var(--orange)', color: 'var(--orange)' }}
-                        disabled={isFinalizing}
-                        onClick={() => void handleCloseDivision(division, { overrideOverPool: true })}
-                      >
-                        Override & Close (Adjust Pots)
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
+                  )}
+                </>
+              )}
+            </div>
           </div>
+
+          {shareRecapText != null && (
+            <ShareRecapDialog
+              title={eventLabel}
+              initialText={shareRecapText}
+              onClose={() => setShareRecapText(null)}
+            />
+          )}
 
           {(() => {
             const totalCounts = new Map<number, number>()
