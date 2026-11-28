@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CheckCircle2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useData, must } from '../lib/store'
+import { useSpecialEvents } from '../lib/special-events-store'
+import { matchSpecialEventForSchedule } from '../lib/special-events'
 import { supabase } from '../lib/supabase'
 import { askConfirm, messageOf, reportError, reportInfo } from '../lib/notify'
 import { normalizeName } from '../lib/validation'
@@ -20,6 +22,7 @@ const EMPTY_CARRYOVER = {
 
 export default function SeasonPage() {
   const { season, events, entries, isAdmin, reload, openEvent, viewEventId } = useData()
+  const { events: specialEvents, selectEvent: selectSpecialEvent } = useSpecialEvents()
   const nav = useNavigate()
   const [newSeasonModal, setNewSeasonModal] = useState(false)
   const [newSeasonName, setNewSeasonName] = useState('')
@@ -215,7 +218,14 @@ export default function SeasonPage() {
         <div className="panel-head">
           <span className="eyebrow">Tournament Events</span>
           <span className="faint" style={{ fontSize: 12 }}>
-            {events.filter(e => e.status !== 'scheduled').length} event{events.filter(e => e.status !== 'scheduled').length === 1 ? '' : 's'} recorded
+            {(() => {
+              const recordedCount = events.filter(e => {
+                if (e.status !== 'scheduled') return true
+                const sp = matchSpecialEventForSchedule(e, specialEvents)
+                return sp != null
+              }).length
+              return `${recordedCount} event${recordedCount === 1 ? '' : 's'} recorded`
+            })()}
           </span>
         </div>
 
@@ -242,29 +252,50 @@ export default function SeasonPage() {
               ) : (
                 events.map((ev) => {
                   const evEntries = entries.filter((e) => e.event_id === ev.id)
+                  const matchedSpecial = evEntries.length === 0
+                    ? matchSpecialEventForSchedule(ev, specialEvents)
+                    : null
+                  const effectiveStatus = matchedSpecial ? matchedSpecial.status : ev.status
                   const mCount = evEntries.filter((e) => e.division === 'M').length
                   const wCount = evEntries.filter((e) => e.division === 'W').length
+                  const totalCount = matchedSpecial ? matchedSpecial.participants.length : mCount + wCount
 
                   return (
                     <tr key={ev.id}>
                       <td className="strong">{fmtDate(ev.event_date)}</td>
-                      <td>{ev.name?.trim() || <span className="faint">—</span>}</td>
+                      <td>
+                        {ev.name?.trim() || matchedSpecial?.name || <span className="faint">—</span>}
+                        {matchedSpecial && (
+                          <span className="chip" style={{ marginLeft: 6, fontSize: 10 }}>Special</span>
+                        )}
+                      </td>
                       <td>
                         <span
                           className={`chip ${
-                            ev.status === 'complete' ? 'chip-teal' : 'chip-orange'
+                            effectiveStatus === 'complete' ? 'chip-teal' : 'chip-orange'
                           }`}
                         >
-                          {ev.status}
+                          {effectiveStatus}
                         </span>
                       </td>
-                      <td className="c">{mCount}</td>
-                      <td className="c">{wCount}</td>
-                      <td className="c strong">{mCount + wCount}</td>
+                      <td className="c">{matchedSpecial ? <span className="faint">—</span> : mCount}</td>
+                      <td className="c">{matchedSpecial ? <span className="faint">—</span> : wCount}</td>
+                      <td className="c strong">{totalCount}</td>
                       {isAdmin && (
                         <td className="r bl">
                           <div style={{ display: 'inline-flex', gap: 6 }}>
-                            <button className="btn btn-ghost btn-sm" onClick={() => { openEvent(ev.id); nav('/') }}>
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => {
+                                if (matchedSpecial) {
+                                  selectSpecialEvent(matchedSpecial.id)
+                                  nav('/special-events')
+                                } else {
+                                  openEvent(ev.id)
+                                  nav('/')
+                                }
+                              }}
+                            >
                               Open
                             </button>
                             <button className="btn btn-ghost btn-sm btn-icon" aria-label={`Edit ${ev.name || ev.event_date}`} onClick={() => openEditor(ev)}>

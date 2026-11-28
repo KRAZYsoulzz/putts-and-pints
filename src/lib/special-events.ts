@@ -1208,6 +1208,18 @@ export function sortSpecialEvents(list: readonly SpecialEvent[]): SpecialEvent[]
   })
 }
 
+/**
+ * Matches a scheduled placeholder on the Season schedule (`pp_events`) to a
+ * spin-off Special Event (`pp_special_events`) played on the same calendar date.
+ */
+export function matchSpecialEventForSchedule(
+  ev: { event_date: string; status: string },
+  specialEvents: readonly SpecialEvent[],
+): SpecialEvent | null {
+  if (ev.status !== 'scheduled') return null
+  return specialEvents.find(sp => sp.eventDate === ev.event_date) ?? null
+}
+
 export function applyCardHoleScores(
   event: SpecialEvent,
   cardId: string,

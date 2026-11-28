@@ -17,6 +17,7 @@ import {
   formatToPar,
   generateCardPins,
   localTodayIso,
+  matchSpecialEventForSchedule,
   moveParticipantBetweenTeams,
   nextHoleOrderForCard,
   nextHoleOrderForCardTeams,
@@ -435,6 +436,17 @@ const p = (id: string, name: string, pool: SpecialPool, paid = true): SpecialPar
   assert.equal(tieEval.holeSummaries[0].allTied, true)
   assert.equal(tieEval.winnerTeamId, 'a')
   assert.deepEqual(tieEval.ranks, { a: 1, b: 2, c: 3, d: 3 })
+
+  // Season schedule placeholder matches completed special event on same date
+  const doneSpecial = { ...createBlackFridayDubsPreset('2026-11-27'), status: 'complete' as const }
+  assert.equal(
+    matchSpecialEventForSchedule({ event_date: '2026-11-27', status: 'scheduled' }, [doneSpecial])?.id,
+    doneSpecial.id,
+  )
+  assert.equal(
+    matchSpecialEventForSchedule({ event_date: '2026-11-27', status: 'complete' }, [doneSpecial]),
+    null,
+  )
 }
 
 console.log('Special events tests passed ✔')

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { useData, must } from '../lib/store'
 import { useSpecialEvents } from '../lib/special-events-store'
+import { matchSpecialEventForSchedule } from '../lib/special-events'
 import { supabase } from '../lib/supabase'
 import { askConfirm, messageOf, reportError, reportInfo } from '../lib/notify'
 import {
@@ -237,7 +238,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
   const [searchParams] = useSearchParams()
   const isProjector = isProjectorMode(projectorMode, searchParams.toString())
   const isAdmin = effectiveIsAdmin(authIsAdmin, isProjector)
-  const { liveSpecialEvent } = useSpecialEvents()
+  const { liveSpecialEvent, events: specialEvents } = useSpecialEvents()
 
   const specialBanner = !isProjector && liveSpecialEvent ? (
     <div className="notice special-banner">
@@ -687,7 +688,13 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                   {upEditId && <button className="btn" type="button" onClick={() => { setUpEditId(null); setUpDate(''); setUpName('') }}>Cancel</button>}
                 </form>
               )}
-              {events.filter(e => e.status === 'scheduled').map(ev => {
+              {events
+                .filter(e => {
+                  if (e.status !== 'scheduled') return false
+                  const sp = matchSpecialEventForSchedule(e, specialEvents)
+                  return !sp || sp.status !== 'complete'
+                })
+                .map(ev => {
                 const isW1 = isSeason9Week1(ev)
                 return (
                   <div key={ev.id} style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 6 }}>
