@@ -76,6 +76,19 @@ export interface AceResolution {
   winnerParticipantIds: string[]
 }
 
+export interface SpecialPlayoffHole {
+  holeNumber: number
+  courseHole: number | null
+  scores: Record<string, number | null>
+}
+
+export interface SpecialPlayoff {
+  id: string
+  toPar: number
+  teamIds: string[]
+  holes: SpecialPlayoffHole[]
+}
+
 export interface SpecialEvent {
   id: string
   name: string
@@ -89,6 +102,7 @@ export interface SpecialEvent {
   cards: SpecialCard[]
   payoutPlaces: number[]
   aceResolution: AceResolution
+  playoff?: SpecialPlayoff | null
   notes: string | null
   createdAt: string
   updatedAt: string
@@ -1012,6 +1026,174 @@ export function normalizeSpecialEvent(raw: SpecialEvent): SpecialEvent {
       ? raw.payoutPlaces.map(n => Number(n)).filter(n => Number.isFinite(n))
       : [],
     aceResolution: raw.aceResolution ?? { mode: 'pending', winnerParticipantIds: [] },
+    playoff: normalizeSpecialPlayoff(raw.playoff),
+  }
+}
+
+export function normalizeSpecialPlayoff(raw: unknown): SpecialPlayoff | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Partial<SpecialPlayoff>
+  const teamIds = Array.isArray(r.teamIds) ? r.teamIds.filter((id): id is string => typeof id === 'string' && id.length > 0) : []
+  if (teamIds.length < 2) return null
+  const holes: SpecialPlayoffHole[] = Array.isArray(r.holes)
+    ? r.holes.map((h, idx) => {
+        const scores: Record<string, number | null> = {}
+        const rawScores = h?.scores && typeof h.scores === 'object' ? h.scores : {}
+        for (const tid of teamIds) {
+          const rawScore = (rawScores as Record<string, unknown>)[tid]
+          scores[tid] = clampHoleStroke(rawScore == null ? null : Number(rawScore))
+        }
+        return {
+          holeNumber: Number.isFinite(Number(h?.holeNumber)) ? Math.max(1, Math.trunc(Number(h?.holeNumber))) : idx + 1,
+          courseHole: h?.courseHole == null ? null : Math.max(1, Math.min(18, Math.trunc(Number(h.courseHole)))),
+          scores,
+        }
+      })
+    : []
+  return {
+    id: typeof r.id === 'string' && r.id ? r.id : makeSpecialId(),
+    toPar: Number.isFinite(Number(r.toPar)) ? Math.trunc(Number(r.toPar)) : 0,
+    teamIds,
+    holes: holes.length > 0 ? holes : [createPlayoffHole(1, teamIds)],
+  }
+}
+
+export function createPlayoffHole(
+  holeNumber: number,
+  teamIds: readonly string[],
+  courseHole: number | null = null,
+): SpecialPlayoffHole {
+  const scores: Record<string, number | null> = {}
+  for (const tid of teamIds) scores[tid] = null
+  return { holeNumber, courseHole, scores }
+}
+
+export function createSpecialPlayoff(toPar: number, teamIds: readonly string[]): SpecialPlayoff {
+  const ids = [...teamIds]
+  return {
+    id: makeSpecialId(),
+    toPar,
+    teamIds: ids,
+    holes: [createPlayoffHole(1, ids)],
+  }
+}
+
+export interface PlayoffHoleSummary {
+  holeNumber: number
+  activeTeamIds: string[]
+  complete: boolean
+  eliminatedTeamIds: string[]
+  allTied: boolean
+}
+
+export interface PlayoffEvaluation {
+  activeTeamIds: string[]
+  winnerTeamId: string | null
+  eliminatedOnHole: Record<string, number>
+  ranks: Record<string, number>
+  holeSummaries: PlayoffHoleSummary[]
+}
+
+/**
+ * Evaluates a sudden-death extra-holes elimination playoff:
+ * - On each hole, once every still-active team has a score, the highest (worst) stroke score is eliminated.
+ * - If all active teams tie on a hole, nobody is eliminated and all advance.
+ * - Eliminated teams on a hole where `s` teams survive receive playoffRank = `s + 1`.
+ * - Continues until 1 survivor remains (playoffRank = 1).
+ */
+export function evaluateSpecialPlayoff(playoff: SpecialPlayoff): PlayoffEvaluation {
+  let active = [...playoff.teamIds]
+  const eliminatedOnHole: Record<string, number> = {}
+  const ranks: Record<string, number> = {}
+  const holeSummaries: PlayoffHoleSummary[] = []
+
+  for (const hole of playoff.holes) {
+    if (active.length <= 1) break
+    const holeActive = [...active]
+    const entered = holeActive.map(tid => ({ tid, score: clampHoleStroke(hole.scores[tid]) }))
+    const complete = entered.every(item => item.score != null)
+    if (!complete) {
+      holeSummaries.push({
+        holeNumber: hole.holeNumber,
+        activeTeamIds: holeActive,
+        complete: false,
+        eliminatedTeamIds: [],
+        allTied: false,
+      })
+      break
+    }
+
+    const values = entered.map(item => item.score as number)
+    const maxScore = Math.max(...values)
+    const minScore = Math.min(...values)
+    if (maxScore === minScore) {
+      holeSummaries.push({
+        holeNumber: hole.holeNumber,
+        activeTeamIds: holeActive,
+        complete: true,
+        eliminatedTeamIds: [],
+        allTied: true,
+      })
+      continue
+    }
+
+    const eliminated = entered.filter(item => item.score === maxScore).map(item => item.tid)
+    const survivors = entered.filter(item => item.score !== maxScore).map(item => item.tid)
+    const elimRank = survivors.length + 1
+    for (const tid of eliminated) {
+      eliminatedOnHole[tid] = hole.holeNumber
+      ranks[tid] = elimRank
+    }
+    holeSummaries.push({
+      holeNumber: hole.holeNumber,
+      activeTeamIds: holeActive,
+      complete: true,
+      eliminatedTeamIds: eliminated,
+      allTied: false,
+    })
+    active = survivors
+  }
+
+  for (const tid of active) {
+    ranks[tid] = 1
+  }
+
+  return {
+    activeTeamIds: active,
+    winnerTeamId: active.length === 1 ? active[0] : null,
+    eliminatedOnHole,
+    ranks,
+    holeSummaries,
+  }
+}
+
+export function applyPlayoffToEvent(
+  event: SpecialEvent,
+  playoff: SpecialPlayoff | null,
+): SpecialEvent {
+  if (!playoff) {
+    const prevIds = new Set(event.playoff?.teamIds ?? [])
+    return {
+      ...event,
+      playoff: null,
+      teams: event.teams.map(t => (prevIds.has(t.id) ? { ...t, playoffRank: null } : t)),
+    }
+  }
+
+  const evalRes = evaluateSpecialPlayoff(playoff)
+  const playoffTeamSet = new Set(playoff.teamIds)
+  return {
+    ...event,
+    playoff,
+    teams: event.teams.map(t => {
+      if (!playoffTeamSet.has(t.id)) return t
+      const hasAnyResult =
+        evalRes.winnerTeamId != null || Object.keys(evalRes.eliminatedOnHole).length > 0
+      return {
+        ...t,
+        playoffRank: hasAnyResult ? (evalRes.ranks[t.id] ?? null) : null,
+      }
+    }),
   }
 }
 

@@ -32,6 +32,7 @@ import { cents } from '../lib/scoring'
 import type { Division } from '../lib/types'
 import {
   addCardToEvent,
+  applyPlayoffToEvent,
   assignTeamsToCards,
   assignUnassignedParticipants,
   buildSpecialEventSnapshot,
@@ -40,7 +41,10 @@ import {
   courseParTotals,
   createBlackFridayDubsPreset,
   createBlankSpecialEvent,
+  createPlayoffHole,
+  createSpecialPlayoff,
   drawDoublesTeams,
+  evaluateSpecialPlayoff,
   filterHistorySpecialEvents,
   formatSpecialTeamName,
   formatToPar,
@@ -1765,6 +1769,248 @@ export default function SpecialEvents() {
             </div>
           )}
 
+          {(() => {
+            const playoff = event.playoff ?? null
+            const tiedGroups = Array.from(tiedToParValues)
+              .sort((a, b) => a - b)
+              .map(tp => ({
+                toPar: tp,
+                rows: finishedLeaderboard.filter(r => r.summary.toPar === tp),
+              }))
+              .filter(g => g.rows.length >= 2)
+
+            if (!playoff && (!isAdmin || event.status !== 'results' || tiedGroups.length === 0)) {
+              return null
+            }
+
+            if (!playoff) {
+              return (
+                <div className="panel panel-pad stack" style={{ gap: 10, marginBottom: 16 }}>
+                  <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <div>
+                      <div className="strong" style={{ fontSize: 15 }}>Extra-Holes Playoff</div>
+                      <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                        Play extra holes — worst score each hole is eliminated until one winner remains.
+                      </div>
+                    </div>
+                  </div>
+                  <div className="stack" style={{ gap: 8 }}>
+                    {tiedGroups.map(group => (
+                      <div
+                        key={group.toPar}
+                        className="row"
+                        style={{
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: 8,
+                          padding: '8px 10px',
+                          borderRadius: 6,
+                          background: 'var(--surface-2)',
+                          border: '1px solid var(--line)',
+                        }}
+                      >
+                        <div style={{ fontSize: 13 }}>
+                          <span className="strong">{group.rows.length}-way tie at {formatToPar(group.toPar)}</span>
+                          <span className="muted" style={{ marginLeft: 8 }}>
+                            {group.rows.map(r => teamDisplayName(r.team)).join(' · ')}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => {
+                            const nextPlayoff = createSpecialPlayoff(
+                              group.toPar,
+                              group.rows.map(r => r.team.id),
+                            )
+                            void saveEvent(applyPlayoffToEvent(event, nextPlayoff))
+                          }}
+                        >
+                          <Trophy size={13} /> Start Playoff
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            }
+
+            const evalRes = evaluateSpecialPlayoff(playoff)
+            const editable = isAdmin && event.status === 'results'
+            const teamById = new Map(event.teams.map(t => [t.id, t]))
+            const lastHole = playoff.holes[playoff.holes.length - 1]
+            const lastSummary = evalRes.holeSummaries.find(s => s.holeNumber === lastHole?.holeNumber)
+            const canAddHole = editable && evalRes.winnerTeamId == null && Boolean(lastSummary?.complete)
+            const winnerTeam = evalRes.winnerTeamId ? teamById.get(evalRes.winnerTeamId) : null
+
+            const updatePlayoffScore = (holeIdx: number, teamId: string, rawVal: string) => {
+              const score = rawVal.trim() === '' ? null : clampHoleStroke(Number(rawVal))
+              const nextHoles = playoff.holes.map((h, idx) =>
+                idx === holeIdx ? { ...h, scores: { ...h.scores, [teamId]: score } } : h,
+              )
+              const nextPlayoff = { ...playoff, holes: nextHoles }
+              const nextEval = evaluateSpecialPlayoff(nextPlayoff)
+              // Auto-append the next extra hole as soon as the last hole finishes with >1 survivor
+              const lastH = nextPlayoff.holes[nextPlayoff.holes.length - 1]
+              const lastS = nextEval.holeSummaries.find(s => s.holeNumber === lastH.holeNumber)
+              if (nextEval.winnerTeamId == null && lastS?.complete && holeIdx === nextPlayoff.holes.length - 1) {
+                nextPlayoff.holes = [
+                  ...nextPlayoff.holes,
+                  createPlayoffHole(nextPlayoff.holes.length + 1, playoff.teamIds),
+                ]
+              }
+              void saveEvent(applyPlayoffToEvent(event, nextPlayoff))
+            }
+
+            return (
+              <div className="panel panel-pad stack" style={{ gap: 12, marginBottom: 16 }}>
+                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span className="strong" style={{ fontSize: 15 }}>
+                        Extra-Holes Playoff ({formatToPar(playoff.toPar)} tie)
+                      </span>
+                      {winnerTeam ? (
+                        <span className="chip chip-teal">
+                          <Trophy size={11} /> Winner: {teamDisplayName(winnerTeam)}
+                        </span>
+                      ) : (
+                        <span className="chip chip-orange">
+                          {evalRes.activeTeamIds.length} teams remaining
+                        </span>
+                      )}
+                    </div>
+                    <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                      Worst score each hole is eliminated. Standings and payouts update automatically.
+                    </div>
+                  </div>
+                  {editable && (
+                    <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      {canAddHole && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => {
+                            const nextPlayoff = {
+                              ...playoff,
+                              holes: [
+                                ...playoff.holes,
+                                createPlayoffHole(playoff.holes.length + 1, playoff.teamIds),
+                              ],
+                            }
+                            void saveEvent(applyPlayoffToEvent(event, nextPlayoff))
+                          }}
+                        >
+                          <Plus size={13} /> Extra Hole #{playoff.holes.length + 1}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={async () => {
+                          const ok = await askConfirm(
+                            'Reset this playoff and clear all playoff hole scores?',
+                            { title: 'Reset Playoff?', confirmLabel: 'Reset Playoff' },
+                          )
+                          if (ok) void saveEvent(applyPlayoffToEvent(event, null))
+                        }}
+                      >
+                        <RotateCcw size={13} /> Reset
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="table-wrap">
+                  <table className="table table-compact">
+                    <thead>
+                      <tr>
+                        <th>Team</th>
+                        {playoff.holes.map(h => (
+                          <th key={h.holeNumber} className="c" style={{ width: 64 }}>
+                            H{h.holeNumber}
+                          </th>
+                        ))}
+                        <th className="r" style={{ width: 112 }}>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {playoff.teamIds.map(tid => {
+                        const t = teamById.get(tid)
+                        if (!t) return null
+                        const elimHole = evalRes.eliminatedOnHole[tid]
+                        const isWinner = evalRes.winnerTeamId === tid
+                        const rank = evalRes.ranks[tid]
+                        return (
+                          <tr key={tid} className={isWinner ? 'leader' : ''}>
+                            <td className="strong">{teamDisplayName(t)}</td>
+                            {playoff.holes.map((h, hIdx) => {
+                              const alreadyOut = elimHole != null && elimHole < h.holeNumber
+                              const eliminatedHere = elimHole === h.holeNumber
+                              const val = h.scores[tid]
+                              return (
+                                <td key={h.holeNumber} className="c num">
+                                  {alreadyOut ? (
+                                    <span className="faint">—</span>
+                                  ) : editable ? (
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={12}
+                                      inputMode="numeric"
+                                      aria-label={`${teamDisplayName(t)} playoff hole ${h.holeNumber}`}
+                                      className="input num"
+                                      style={{
+                                        width: 48,
+                                        height: 30,
+                                        padding: '0 4px',
+                                        textAlign: 'center',
+                                        margin: '0 auto',
+                                        borderColor: eliminatedHere ? 'var(--red, #e5484d)' : undefined,
+                                        color: eliminatedHere ? 'var(--red, #e5484d)' : undefined,
+                                      }}
+                                      value={val ?? ''}
+                                      onChange={e => updatePlayoffScore(hIdx, tid, e.target.value)}
+                                    />
+                                  ) : (
+                                    <span
+                                      className="strong"
+                                      style={{
+                                        color: eliminatedHere
+                                          ? 'var(--red, #e5484d)'
+                                          : isWinner && hIdx === playoff.holes.length - 1
+                                            ? 'var(--teal)'
+                                            : undefined,
+                                      }}
+                                    >
+                                      {val ?? '—'}
+                                    </span>
+                                  )}
+                                </td>
+                              )
+                            })}
+                            <td className="r">
+                              {isWinner ? (
+                                <span className="chip chip-teal">Winner</span>
+                              ) : elimHole != null ? (
+                                <span className="chip" style={{ fontSize: 11 }}>
+                                  Out H{elimHole} · #{rank}
+                                </span>
+                              ) : (
+                                <span className="chip chip-orange" style={{ fontSize: 11 }}>Alive</span>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
+          })()}
+
           <div className="grid-2">
             {/* Final Standings & Team Cash Splits */}
             <div className="stack">
@@ -1870,9 +2116,19 @@ export default function SpecialEvents() {
                                       }}
                                     >
                                       <option value="">Split tie</option>
-                                      <option value="1">Playoff #1</option>
-                                      <option value="2">Playoff #2</option>
-                                      <option value="3">Playoff #3</option>
+                                      {Array.from(
+                                        {
+                                          length: Math.max(
+                                            3,
+                                            finishedLeaderboard.filter(r => r.summary.toPar === row.summary.toPar).length,
+                                          ),
+                                        },
+                                        (_, idx) => (
+                                          <option key={idx + 1} value={idx + 1}>
+                                            Playoff #{idx + 1}
+                                          </option>
+                                        ),
+                                      )}
                                     </select>
                                   ) : (
                                     <span className="faint">--</span>

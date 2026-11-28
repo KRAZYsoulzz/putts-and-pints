@@ -2,12 +2,16 @@ import assert from 'node:assert/strict'
 import {
   GATEWAY_TRINITY_18_HOLES,
   addCardToEvent,
+  applyPlayoffToEvent,
   assignTeamsToCards,
   buildSpecialEventSnapshot,
   courseParTotals,
   createBlackFridayDubsPreset,
+  createPlayoffHole,
+  createSpecialPlayoff,
   drawDoublesTeams,
   emptyHoles,
+  evaluateSpecialPlayoff,
   filterHistorySpecialEvents,
   formatSpecialTeamName,
   formatToPar,
@@ -380,6 +384,57 @@ const p = (id: string, name: string, pool: SpecialPool, paid = true): SpecialPar
 
   const sampleDate = new Date(2026, 10, 27, 23, 30, 0) // Nov 27 2026, 11:30 PM local
   assert.equal(localTodayIso(sampleDate), '2026-11-27', 'uses local calendar date rather than UTC')
+}
+
+// 9. Extra-holes sudden-death elimination playoff
+{
+  // Replays today's exact 4-way tie at -1 (55):
+  // H1: Ken/Dirk 3, Taton/Mike 6 (out 4th), Brian/James 3, Taylor/Robin 3
+  // H2: Ken/Dirk 3, Brian/James 4 (out 3rd), Taylor/Robin 3
+  // H3: Ken/Dirk 3 (out 2nd), Taylor/Robin 2 (winner 1st)
+  const playoff = createSpecialPlayoff(-1, ['t1', 't3', 't8', 't9'])
+  playoff.holes = [
+    { holeNumber: 1, courseHole: null, scores: { t1: 3, t3: 6, t8: 3, t9: 3 } },
+    { holeNumber: 2, courseHole: null, scores: { t1: 3, t3: null, t8: 4, t9: 3 } },
+    { holeNumber: 3, courseHole: null, scores: { t1: 3, t3: null, t8: null, t9: 2 } },
+  ]
+  const ev = evaluateSpecialPlayoff(playoff)
+  assert.equal(ev.winnerTeamId, 't9')
+  assert.deepEqual(ev.eliminatedOnHole, { t3: 1, t8: 2, t1: 3 })
+  assert.deepEqual(ev.ranks, { t9: 1, t1: 2, t8: 3, t3: 4 })
+
+  // Verify applyPlayoffToEvent + rankSpecialTeams awards $140 to 1st and $70 to 2nd
+  const baseEv = createBlackFridayDubsPreset('2026-11-27')
+  const parMinus1 = GATEWAY_TRINITY_18_HOLES.map((h, i) => (i === 0 ? h.par - 1 : h.par))
+  baseEv.payoutPlaces = [140, 70]
+  baseEv.teams = ['t1', 't3', 't8', 't9'].map((id, idx) => ({
+    id,
+    teamNumber: idx + 1,
+    participantIds: [],
+    isCali: false,
+    cardId: null,
+    holes: parMinus1,
+    manualTotal18: null,
+    playoffRank: null,
+  }))
+  const withPlayoff = applyPlayoffToEvent(baseEv, playoff)
+  const ranked = rankSpecialTeams(withPlayoff.teams, withPlayoff.courseHoles, withPlayoff.payoutPlaces)
+  assert.deepEqual(ranked.leaderboard.map(r => r.team.id), ['t9', 't1', 't8', 't3'])
+  assert.deepEqual(ranked.leaderboard.map(r => r.place), [1, 2, 3, 4])
+  assert.deepEqual(ranked.leaderboard.map(r => r.payout), [140, 70, 0, 0])
+
+  // All-tied hole advances everyone; simultaneous worst scores tie for eliminated rank
+  const tiePlayoff = createSpecialPlayoff(-1, ['a', 'b', 'c', 'd'])
+  tiePlayoff.holes = [
+    createPlayoffHole(1, ['a', 'b', 'c', 'd']),
+    { holeNumber: 2, courseHole: null, scores: { a: 2, b: 3, c: 4, d: 4 } },
+    { holeNumber: 3, courseHole: null, scores: { a: 2, b: 3, c: null, d: null } },
+  ]
+  tiePlayoff.holes[0].scores = { a: 3, b: 3, c: 3, d: 3 }
+  const tieEval = evaluateSpecialPlayoff(tiePlayoff)
+  assert.equal(tieEval.holeSummaries[0].allTied, true)
+  assert.equal(tieEval.winnerTeamId, 'a')
+  assert.deepEqual(tieEval.ranks, { a: 1, b: 2, c: 3, d: 3 })
 }
 
 console.log('Special events tests passed ✔')
