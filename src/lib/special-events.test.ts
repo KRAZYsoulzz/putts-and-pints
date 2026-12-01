@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { formatSpecialEventRecap } from './share-recap'
+import { buildSpecialEventGraphicData, formatSpecialEventRecap } from './share-recap'
 import {
   GATEWAY_TRINITY_18_HOLES,
   addCardToEvent,
@@ -457,6 +457,15 @@ const p = (id: string, name: string, pool: SpecialPool, paid = true): SpecialPar
   assert.match(recap, /\$70/)
   assert.match(recap, /Won in 3-hole playoff/)
   assert.match(recap, /Playoff \(Extra-Holes Sudden Death\)/)
+
+  // Standings graphic data matches standings & playoff without altering text recap
+  const graphic = buildSpecialEventGraphicData(withPlayoff)
+  assert.equal(graphic.title, withPlayoff.name)
+  assert.equal(graphic.sections.length, 1)
+  assert.equal(graphic.sections[0].rows[0].place, 1)
+  assert.equal(graphic.sections[0].rows[0].payout, '$140')
+  assert.match(graphic.sections[0].rows[0].subtext ?? '', /3-hole sudden-death playoff/)
+  assert.match(graphic.filename, /\.png$/)
 }
 
 console.log('Special events tests passed ✔')

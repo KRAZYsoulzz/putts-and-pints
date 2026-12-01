@@ -72,7 +72,7 @@ import {
 } from '../lib/special-events'
 import { Dialog, DivisionSeg, MoneyInput, PageHead, Seg, Stat, Toggle, fmtDate, money, ordinal } from '../components/ui'
 import ShareRecapDialog from '../components/ShareRecapDialog'
-import { formatSpecialEventRecap } from '../lib/share-recap'
+import { buildSpecialEventGraphicData, formatSpecialEventRecap } from '../lib/share-recap'
 
 const SPECIAL_STEPS: { status: SpecialStatus; label: string }[] = [
   { status: 'checkin', label: '1. Check-in & Pools' },
@@ -1777,6 +1777,7 @@ export default function SpecialEvents() {
             <ShareRecapDialog
               title={event.name}
               initialText={formatSpecialEventRecap(event)}
+              graphicData={buildSpecialEventGraphicData(event)}
               onClose={() => setShareRecapOpen(false)}
             />
           )}

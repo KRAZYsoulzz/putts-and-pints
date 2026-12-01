@@ -27,7 +27,7 @@ import { useData, must } from '../lib/store'
 import { useSpecialEvents } from '../lib/special-events-store'
 import { matchSpecialEventForSchedule } from '../lib/special-events'
 import ShareRecapDialog from '../components/ShareRecapDialog'
-import { formatPuttNightRecap } from '../lib/share-recap'
+import { buildPuttNightGraphicData, formatPuttNightRecap, type RecapGraphicData } from '../lib/share-recap'
 import { supabase } from '../lib/supabase'
 import { askConfirm, messageOf, reportError, reportInfo } from '../lib/notify'
 import {
@@ -301,7 +301,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
   const [correctionDrafts, setCorrectionDrafts] = useState<Record<string, CorrectionDraft | null>>({})
   const [correctionError, setCorrectionError] = useState<string | null>(null)
   const [reopenedDivisions, setReopenedDivisions] = useState<Record<string, boolean>>({})
-  const [shareRecapText, setShareRecapText] = useState<string | null>(null)
+  const [shareRecap, setShareRecap] = useState<{ text: string; graphic: RecapGraphicData } | null>(null)
   const autoAwardDismissedRef = useRef<Set<string>>(new Set())
   const autoAwardAppliedRef = useRef<Set<string>>(new Set())
 
@@ -3130,13 +3130,15 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                       (d === 'M' ? Boolean(event.pp_closed_men) : Boolean(event.pp_closed_women))
                     return { division: d, result: res, isClosed: closed, postedLedger: eventPostedLedger }
                   }
-                  setShareRecapText(
-                    formatPuttNightRecap({
-                      event,
-                      playerById,
-                      divisions: [buildDiv('M'), buildDiv('W')],
-                    }),
-                  )
+                  const recapInput = {
+                    event,
+                    playerById,
+                    divisions: [buildDiv('M'), buildDiv('W')],
+                  }
+                  setShareRecap({
+                    text: formatPuttNightRecap(recapInput),
+                    graphic: buildPuttNightGraphicData(recapInput),
+                  })
                 }}
               >
                 <Share2 size={15} /> Share Results
@@ -3166,11 +3168,12 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
             </div>
           </div>
 
-          {shareRecapText != null && (
+          {shareRecap != null && (
             <ShareRecapDialog
               title={eventLabel}
-              initialText={shareRecapText}
-              onClose={() => setShareRecapText(null)}
+              initialText={shareRecap.text}
+              graphicData={shareRecap.graphic}
+              onClose={() => setShareRecap(null)}
             />
           )}
 
