@@ -304,6 +304,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
   const [shareRecap, setShareRecap] = useState<{ text: string; graphic: RecapGraphicData } | null>(null)
   const autoAwardDismissedRef = useRef<Set<string>>(new Set())
   const autoAwardAppliedRef = useRef<Set<string>>(new Set())
+  const manualPayoutEditRef = useRef<Set<string>>(new Set())
 
   const [eventCards, setEventCards] = useState<PPEvtCards | null>(() => {
     if (!event) return null
@@ -623,11 +624,60 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
         }
 
         if (next !== cur) {
+          const added = next.filter(a => !cur.includes(a))
+          if (added.length > 0) {
+            const pName = playerById.get(ent.player_id)?.name ?? 'Player'
+            const labels = added.map(a => AWARD_LABEL[a]).join(', ')
+            reportInfo(`🏆 Bonus hit! ${pName} earned ${labels} — place pool & payouts updated.`)
+          }
           void patchEntry(ent.id, { awards: next })
         }
       }
     }
-  }, [event, entries, isAdmin, priorRecords, openingNight, patchEntry])
+  }, [event, entries, isAdmin, priorRecords, openingNight, patchEntry, playerById])
+
+  // Auto-keep unedited (or over-pool) place payouts synced when the net pool changes
+  // (e.g. when High Score / Perfect 4 / Perfect 5 hits or Bar Match is updated).
+  useEffect(() => {
+    if (!event || !isAdmin || event.status !== 'results' || isSeason9Week1(event) || isWeek1Event(event)) return
+    const patch: Partial<PPEvent> = {}
+    for (const d of DIVS) {
+      const closed = d === 'M' ? Boolean(event.pp_closed_men) : Boolean(event.pp_closed_women)
+      if (closed) continue
+      const group = entries.filter(e => e.event_id === event.id && e.division === d)
+      if (!group.length) continue
+      const curList = (d === 'M' ? event.payouts_men : event.payouts_women) ?? []
+      if (curList.length === 0) continue
+      const divPool = payoutPool(
+        group.length,
+        barOf(event, d),
+        settings,
+        nightBonusCost(group, settings, {
+          payHighScore: !openingNight,
+          division: d,
+          cohort: otherDivisionNights(d, event.id, entries, ledger),
+        }),
+      )
+      if (divPool <= 0) continue
+      const divKey = `${event.id}|${d}`
+      const curAlloc = cents(curList.reduce((sum, v) => sum + Number(v || 0), 0))
+      const isManual = manualPayoutEditRef.current.has(divKey)
+      const isOverBudget = curAlloc > placeBudget(divPool) + 0.001
+      if (isManual && !isOverBudget) continue
+      const placeCount = clampPaidPlaces(group.length, curList.length)
+      const suggested = payoutsForPlaceCount(divPool, placeCount)
+      const same =
+        suggested.length === curList.length &&
+        suggested.every((v, i) => Number(curList[i]) === v)
+      if (same) continue
+      if (isOverBudget) manualPayoutEditRef.current.delete(divKey)
+      if (d === 'M') patch.payouts_men = suggested
+      else patch.payouts_women = suggested
+    }
+    if (patch.payouts_men || patch.payouts_women) {
+      void patchEvent(event.id, patch)
+    }
+  }, [event, entries, ledger, isAdmin, settings, openingNight, patchEvent])
 
   if (!event) {
     return (
@@ -1329,6 +1379,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
       return
     }
     clearPayoutNote()
+    manualPayoutEditRef.current.add(placeKey)
     paidCountRef.current = { key: placeKey, n: next.length }
     void patchEvent(event.id, division === 'M' ? { payouts_men: next } : { payouts_women: next })
   }
@@ -1340,6 +1391,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     const base = paidCountRef.current.key === placeKey ? paidCountRef.current.n : paidPlaces
     const nextN = clampPaidPlaces(field, base + delta)
     if (nextN === base && payoutsList.length === nextN) return
+    manualPayoutEditRef.current.delete(placeKey)
     paidCountRef.current = { key: placeKey, n: nextN }
     clearPayoutNote()
     const amounts = payoutsForPlaceCount(pool, nextN)
@@ -1356,6 +1408,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
   const useSuggested = () => {
     if (!canEditPayouts) return
     // Re-split the current pool across the place count on screen.
+    manualPayoutEditRef.current.delete(placeKey)
     clearPayoutNote()
     const amounts = payoutsForPlaceCount(pool, paidPlaces)
     const key = placeKey
@@ -3210,6 +3263,45 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
             const entryById = new Map(divEntries.map(e => [e.id, e]))
 
             return (
+          <>
+          {result.bonuses.length > 0 && (
+            <div
+              className="panel panel-pad stack"
+              style={{
+                gap: 6,
+                marginBottom: 16,
+                borderColor: 'var(--orange)',
+                background: 'rgba(232, 111, 44, 0.09)',
+              }}
+            >
+              <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Trophy size={16} style={{ color: 'var(--orange)', flex: 'none' }} />
+                <span className="strong" style={{ fontSize: 14, color: 'var(--orange)' }}>
+                  Bonus Payouts Active ({division === 'M' ? "Men's" : "Women's"})
+                </span>
+                <span className="muted" style={{ fontSize: 12 }}>
+                  Already deducted from the place pool and included in each player's Payout column below.
+                </span>
+              </div>
+              <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                {result.bonuses.map(b => {
+                  const winners = b.entryIds
+                    .map(eid => {
+                      const ent = entryById.get(eid)
+                      return ent ? (playerById.get(ent.player_id)?.name ?? 'Unknown') : null
+                    })
+                    .filter((n): n is string => Boolean(n))
+                  const setsBar = b.type === 'high_score' && openingNight
+                  return (
+                    <span key={b.type} className="chip chip-orange" style={{ fontSize: 12 }}>
+                      {AWARD_LABEL[b.type]}: {winners.join(', ')}
+                      {setsBar ? ' (Sets record · $0)' : ` · ${money(b.each)}${b.entryIds.length > 1 ? ' ea' : ''}`}
+                    </span>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           <div className="grid-2">
             <div className="panel">
               <div className="table-wrap">
@@ -3527,6 +3619,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
               )
             })()}
           </div>
+          </>
           )
           })()}
         </div>
