@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from './settings'
 import { canConfirmCut, computeNineCommit, hasPerfectNineScore, highScoreWinnerIds, nonCutTagAssignments, rankFinal, redistributeTags, tonightBoard, totals } from './scoring'
 import { bonusPayoutsByEntry } from './money'
 import { buildDivisionClosePreview, planSplitClose } from './closeout'
+import { diffTagDraft, findDuplicateTags, swapDraftTags } from './tag-edit'
 import {
   allCardIdsFromEventCards,
   generateEventCards,
@@ -689,6 +690,23 @@ const fullMakes = (val: 0 | 1 | 2 = 2): StationMake[] =>
     })
     assert.match(preview.text, /OVERRIDE \(\$10 over payout pool\): adjusted Perfect Round pot -\$10/)
   }
+}
+
+// ---------------------------------------------------------------------------
+// 14. Tag Edit Mode drag/swap helpers
+// ---------------------------------------------------------------------------
+{
+  const initial = { p1: 1, p2: 2, p3: 3, p4: null }
+  const swapped = swapDraftTags(initial, 'p1', 'p3')
+  assert.deepEqual(swapped, { p1: 3, p2: 2, p3: 1, p4: null })
+
+  const moved = swapDraftTags(swapped, 'p2', 'p4')
+  assert.deepEqual(moved, { p1: 3, p2: null, p3: 1, p4: 2 })
+
+  const diffs = diffTagDraft(initial, moved)
+  assert.equal(diffs.length, 4)
+  assert.equal(findDuplicateTags(moved).size, 0)
+  assert.deepEqual([...findDuplicateTags({ p1: 2, p2: 2, p3: 3 })], [2])
 }
 
 console.log('Putt Night station scoring tests passed ✔')

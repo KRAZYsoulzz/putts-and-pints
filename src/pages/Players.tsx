@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Edit2, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Edit2, Plus, Trash2 } from 'lucide-react'
 import { useData, must } from '../lib/store'
 import { supabase } from '../lib/supabase'
 import { askConfirm, messageOf } from '../lib/notify'
@@ -17,12 +17,14 @@ import {
   type Player,
 } from '../lib/types'
 import { Dialog, MoneyInput, PageHead, Seg, Toggle, money, ordinal } from '../components/ui'
+import TagEditBoard from '../components/TagEditBoard'
 
 export default function Players() {
   const { players, tags, entries, events, season, isAdmin, reload, saveTag } = useData()
   const [divisionFilter, setDivisionFilter] = useState<'ALL' | Division>('ALL')
   const [query, setQuery] = useState('')
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null)
+  const [tagEditMode, setTagEditMode] = useState(false)
 
   // Add Player State
   const [addModal, setAddModal] = useState(false)
@@ -322,13 +324,32 @@ export default function Players() {
             ]}
           />
           {isAdmin && (
-            <button className="btn btn-primary" onClick={() => { setAddError(''); setAddInTags(false); setInitialTag(''); setNewDivision(divisionFilter === 'W' ? 'W' : 'M'); setAddModal(true) }}>
-              <Plus size={16} /> Add Player
-            </button>
+            <>
+              <button
+                type="button"
+                className={`btn ${tagEditMode ? 'btn-primary' : ''}`}
+                onClick={() => setTagEditMode(v => !v)}
+              >
+                <ArrowLeftRight size={15} /> {tagEditMode ? 'Exit Tag Edit' : 'Tag Edit Mode'}
+              </button>
+              <button className="btn btn-primary" onClick={() => { setAddError(''); setAddInTags(false); setInitialTag(''); setNewDivision(divisionFilter === 'W' ? 'W' : 'M'); setAddModal(true) }}>
+                <Plus size={16} /> Add Player
+              </button>
+            </>
           )}
         </div>
       </PageHead>
 
+      {isAdmin && tagEditMode ? (
+        <TagEditBoard
+          players={players}
+          tags={tags}
+          initialDivision={divisionFilter === 'W' ? 'W' : 'M'}
+          onSaveTag={saveTag}
+          onExit={() => setTagEditMode(false)}
+        />
+      ) : (
+      <>
       {/* Search Bar */}
       <div className="section" style={{ maxWidth: 400 }}>
         <div className="combo">
@@ -419,6 +440,8 @@ export default function Players() {
           </table>
         </div>
       </div>
+      </>
+      )}
 
       {/* Player Stats Dialog */}
       {selectedPlayer && profileStats && (
