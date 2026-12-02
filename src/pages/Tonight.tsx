@@ -2153,12 +2153,19 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                                             entry={ent}
                                             name={p?.name ?? 'player'}
                                             siblings={nightEntries}
+                                            playerById={playerById}
                                             inTags={p?.in_tags === true}
                                             heldTag={tags.find(t => t.player_id === ent.player_id)?.tag_number ?? null}
                                             disabled={isSeason9Week1(event)}
                                             onCommit={tag => {
                                               if (isSeason9Week1(event)) return
                                               patchEntry(ent.id, { tag_in: tag })
+                                            }}
+                                            onResolveConflict={(otherEntry, mode, desiredTag) => {
+                                              if (isSeason9Week1(event)) return
+                                              const otherNext = mode === 'swap' ? ent.tag_in : null
+                                              void patchEntry(otherEntry.id, { tag_in: otherNext })
+                                              void patchEntry(ent.id, { tag_in: desiredTag })
                                             }}
                                           />
                                         </td>
@@ -2392,12 +2399,19 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                                   entry={ent}
                                   name={p?.name ?? 'player'}
                                   siblings={nightEntries}
+                                  playerById={playerById}
                                   inTags={p?.in_tags === true}
                                   heldTag={tags.find(t => t.player_id === ent.player_id)?.tag_number ?? null}
                                   disabled={isSeason9Week1(event)}
                                   onCommit={tag => {
                                     if (isSeason9Week1(event)) return
                                     patchEntry(ent.id, { tag_in: tag })
+                                  }}
+                                  onResolveConflict={(otherEntry, mode, desiredTag) => {
+                                    if (isSeason9Week1(event)) return
+                                    const otherNext = mode === 'swap' ? ent.tag_in : null
+                                    void patchEntry(otherEntry.id, { tag_in: otherNext })
+                                    void patchEntry(ent.id, { tag_in: desiredTag })
                                   }}
                                 />
                               </td>
@@ -4003,17 +4017,20 @@ function StartEventDialog({ name, date, onName, onDate, onClose, onCreate }: {
   )
 }
 
-function TagInCell({ entry, name, siblings, inTags, heldTag, disabled, onCommit }: {
+function TagInCell({ entry, name, siblings, playerById, inTags, heldTag, disabled, onCommit, onResolveConflict }: {
   entry: Entry
   name: string
   siblings: Entry[]
+  playerById: Map<string, Player>
   inTags: boolean
   heldTag?: number | null
   disabled?: boolean
   onCommit: (tag: number | null) => void
+  onResolveConflict: (otherEntry: Entry, mode: 'swap' | 'move', desiredTag: number) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [conflict, setConflict] = useState<{ tag: number; other: Entry } | null>(null)
   const shown = draft ?? (entry.tag_in ?? '')
   if (!inTags || disabled) {
     return (
@@ -4027,6 +4044,9 @@ function TagInCell({ entry, name, siblings, inTags, heldTag, disabled, onCommit 
       />
     )
   }
+  const findConflict = (tag: number) =>
+    siblings.find(e => e.id !== entry.id && e.division === entry.division && e.tag_in === tag) ?? null
+
   return (
     <div>
       <div className="row" style={{ gap: 4, justifyContent: 'center', alignItems: 'center' }}>
@@ -4037,18 +4057,25 @@ function TagInCell({ entry, name, siblings, inTags, heldTag, disabled, onCommit 
           aria-label={`Tag in for ${name}`}
           placeholder={heldTag != null ? 'Out' : 'None'}
           value={shown}
-          onFocus={() => { setDraft(entry.tag_in == null ? '' : String(entry.tag_in)); setError(null) }}
-          onChange={e => { setError(null); setDraft(e.target.value) }}
+          onFocus={() => { setDraft(entry.tag_in == null ? '' : String(entry.tag_in)); setError(null); setConflict(null) }}
+          onChange={e => { setError(null); setConflict(null); setDraft(e.target.value) }}
           onBlur={() => {
             const raw = draft ?? ''
             setDraft(null)
             const parsed = parseTag(raw)
             if (!parsed.ok) { setError(parsed.error); return }
             if (parsed.value != null && tagTakenTonight(parsed.value, siblings, entry.id, entry.division)) {
-              setError(`Tag #${parsed.value} is already used in this division.`)
+              const other = findConflict(parsed.value)
+              if (other) {
+                setConflict({ tag: parsed.value, other })
+                setError(null)
+              } else {
+                setError(`Tag #${parsed.value} is already used in this division.`)
+              }
               return
             }
             setError(null)
+            setConflict(null)
             if (parsed.value !== entry.tag_in) onCommit(parsed.value)
           }}
         />
@@ -4059,7 +4086,7 @@ function TagInCell({ entry, name, siblings, inTags, heldTag, disabled, onCommit 
               className="btn btn-ghost btn-sm"
               style={{ padding: '0 6px', height: 24, fontSize: 11 }}
               title={`Forgot tag #${heldTag} tonight — take tag out of play`}
-              onClick={() => { setDraft(null); setError(null); onCommit(null) }}
+              onClick={() => { setDraft(null); setError(null); setConflict(null); onCommit(null) }}
             >
               Forgot
             </button>
@@ -4071,11 +4098,18 @@ function TagInCell({ entry, name, siblings, inTags, heldTag, disabled, onCommit 
               title={`Put tag #${heldTag} back in play tonight`}
               onClick={() => {
                 if (tagTakenTonight(heldTag, siblings, entry.id, entry.division)) {
-                  setError(`Tag #${heldTag} is already used in this division.`)
+                  const other = findConflict(heldTag)
+                  if (other) {
+                    setConflict({ tag: heldTag, other })
+                    setError(null)
+                  } else {
+                    setError(`Tag #${heldTag} is already used in this division.`)
+                  }
                   return
                 }
                 setDraft(null)
                 setError(null)
+                setConflict(null)
                 onCommit(heldTag)
               }}
             >
@@ -4084,6 +4118,41 @@ function TagInCell({ entry, name, siblings, inTags, heldTag, disabled, onCommit 
           )
         )}
       </div>
+      {conflict && (
+        <div className="stack" style={{ gap: 4, marginTop: 4, alignItems: 'center' }}>
+          <small className="field-error" style={{ textAlign: 'center' }}>
+            #{conflict.tag} is on {playerById.get(conflict.other.player_id)?.name ?? 'another player'}
+          </small>
+          <div className="row" style={{ gap: 4, justifyContent: 'center', flexWrap: 'wrap' }}>
+            {entry.tag_in != null && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ height: 22, padding: '0 6px', fontSize: 11, borderColor: 'var(--orange)', color: 'var(--orange)' }}
+                onClick={() => {
+                  const c = conflict
+                  setConflict(null)
+                  onResolveConflict(c.other, 'swap', c.tag)
+                }}
+              >
+                Swap (#{entry.tag_in} ↔ #{conflict.tag})
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ height: 22, padding: '0 6px', fontSize: 11 }}
+              onClick={() => {
+                const c = conflict
+                setConflict(null)
+                onResolveConflict(c.other, 'move', c.tag)
+              }}
+            >
+              Move #{conflict.tag} here
+            </button>
+          </div>
+        </div>
+      )}
       {error && <small className="field-error">{error}</small>}
     </div>
   )
