@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { PlusCircle, ShieldAlert, Sparkles, Tag } from 'lucide-react'
-import { messageOf } from '../lib/notify'
+import { askConfirm, messageOf, reportInfo } from '../lib/notify'
 import { useData, must } from '../lib/store'
 import { supabase } from '../lib/supabase'
 import { balances, sharedPotBalance } from '../lib/money'
 import { seasonHighScoreRecord } from '../lib/scoring'
+import { buildTagSaleLedgerRow, missingTagSaleAmount } from '../lib/tag-edit'
 import {
   FUND_LABEL,
   KIND_LABEL,
@@ -34,6 +35,10 @@ export default function Pots() {
   const sharedPerfect4 = useMemo(() => sharedPotBalance(ledger, 'perfect4'), [ledger])
   const sharedTagFund = useMemo(() => sharedPotBalance(ledger, 'tag_fund'), [ledger])
   const inTagsCount = players.filter(p => p.in_tags).length
+  const tagSaleGap = useMemo(
+    () => missingTagSaleAmount(inTagsCount, settings.tagPrice, ledger),
+    [inTagsCount, settings.tagPrice, ledger],
+  )
 
   const highScoreRecord = useMemo(() => {
     return seasonHighScoreRecord({
@@ -378,8 +383,39 @@ export default function Pots() {
               {money(sharedTagFund)}
             </div>
             <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-              {inTagsCount} in tags × {money(settings.tagPrice)}. The balance itself is still posted by hand.
+              {inTagsCount} in tags × {money(settings.tagPrice)} ({money(tagSaleGap.expected)} total). New tag buy-ins post automatically.
             </p>
+            {isAdmin && season && tagSaleGap.missing > 0 && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ alignSelf: 'flex-start', marginTop: 4 }}
+                onClick={async () => {
+                  const ok = await askConfirm(
+                    `Post +${money(tagSaleGap.missing)} to the Tag Fund for ${tagSaleGap.missingCount} unlogged tag buy-in${tagSaleGap.missingCount === 1 ? '' : 's'} (${inTagsCount} in tags × ${money(settings.tagPrice)} minus ${money(tagSaleGap.logged)} already logged)?`,
+                    { title: 'Catch Up Tag Fund?', confirmLabel: `Post +${money(tagSaleGap.missing)}` },
+                  )
+                  if (!ok) return
+                  try {
+                    await must(
+                      supabase.from('pp_ledger').insert(
+                        buildTagSaleLedgerRow({
+                          seasonId: season.id,
+                          amount: tagSaleGap.missing,
+                          note: `Tag buy-ins catch-up: ${tagSaleGap.missingCount} tag${tagSaleGap.missingCount === 1 ? '' : 's'} × ${money(settings.tagPrice)}`,
+                        }),
+                      ),
+                    )
+                    reportInfo(`Added +${money(tagSaleGap.missing)} to the Tag Fund.`)
+                    reload()
+                  } catch {
+                    // must() already reported error
+                  }
+                }}
+              >
+                Catch Up Tag Fund (+{money(tagSaleGap.missing)})
+              </button>
+            )}
           </div>
         )}
       </div>

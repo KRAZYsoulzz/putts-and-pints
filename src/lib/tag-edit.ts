@@ -1,3 +1,5 @@
+import { supabase } from './supabase'
+
 export type TagDraft = Record<string, number | null>
 
 /**
@@ -48,4 +50,51 @@ export function diffTagDraft(
     if (from !== to) out.push({ playerId, from, to })
   }
   return out
+}
+
+/** Builds a season-wide `tag_fund` ledger row for a player's tag buy-in. */
+export function buildTagSaleLedgerRow(params: {
+  seasonId: string
+  amount: number
+  playerId?: string | null
+  eventId?: string | null
+  note: string
+}) {
+  return {
+    season_id: params.seasonId,
+    event_id: params.eventId ?? null,
+    player_id: params.playerId ?? null,
+    division: null,
+    fund: 'tag_fund' as const,
+    kind: 'tag_sale' as const,
+    amount: params.amount,
+    note: params.note,
+  }
+}
+
+/** Inserts a `tag_sale` row into the `tag_fund` ledger. */
+export async function insertTagSaleLedger(params: {
+  seasonId: string
+  amount: number
+  playerId?: string | null
+  eventId?: string | null
+  note: string
+}): Promise<void> {
+  const { error } = await supabase.from('pp_ledger').insert(buildTagSaleLedgerRow(params))
+  if (error) throw new Error(error.message)
+}
+
+/** Computes how much in tag buy-in revenue is missing from the `tag_fund` ledger. */
+export function missingTagSaleAmount(
+  inTagsCount: number,
+  tagPrice: number,
+  ledger: ReadonlyArray<{ fund: string; kind: string; amount: number }>,
+): { expected: number; logged: number; missing: number; missingCount: number } {
+  const expected = Math.max(0, inTagsCount) * Math.max(0, tagPrice)
+  const logged = ledger
+    .filter(r => r.fund === 'tag_fund' && r.kind === 'tag_sale')
+    .reduce((sum, r) => sum + Number(r.amount || 0), 0)
+  const missing = Math.max(0, expected - logged)
+  const missingCount = tagPrice > 0 ? Math.round(missing / tagPrice) : 0
+  return { expected, logged, missing, missingCount }
 }

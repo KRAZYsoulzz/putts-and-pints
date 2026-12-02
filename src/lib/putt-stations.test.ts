@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from './settings'
 import { canConfirmCut, computeNineCommit, hasPerfectNineScore, highScoreWinnerIds, nonCutTagAssignments, rankFinal, redistributeTags, tonightBoard, totals } from './scoring'
 import { bonusPayoutsByEntry } from './money'
 import { buildDivisionClosePreview, planSplitClose } from './closeout'
-import { diffTagDraft, findDuplicateTags, swapDraftTags } from './tag-edit'
+import { buildTagSaleLedgerRow, diffTagDraft, findDuplicateTags, missingTagSaleAmount, swapDraftTags } from './tag-edit'
 import {
   allCardIdsFromEventCards,
   generateEventCards,
@@ -707,6 +707,14 @@ const fullMakes = (val: 0 | 1 | 2 = 2): StationMake[] =>
   assert.equal(diffs.length, 4)
   assert.equal(findDuplicateTags(moved).size, 0)
   assert.deepEqual([...findDuplicateTags({ p1: 2, p2: 2, p3: 3 })], [2])
+
+  // Tag Fund auto-sale ledger helper & catch-up calculation
+  const saleRow = buildTagSaleLedgerRow({ seasonId: 's1', playerId: 'p1', amount: 20, note: 'Tag buy-in — Alex' })
+  assert.equal(saleRow.fund, 'tag_fund')
+  assert.equal(saleRow.kind, 'tag_sale')
+  assert.equal(saleRow.amount, 20)
+  const gap = missingTagSaleAmount(34, 20, [{ fund: 'tag_fund', kind: 'tag_sale', amount: 520 }])
+  assert.deepEqual(gap, { expected: 680, logged: 520, missing: 160, missingCount: 8 })
 }
 
 console.log('Putt Night station scoring tests passed ✔')

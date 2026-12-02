@@ -18,9 +18,10 @@ import {
 } from '../lib/types'
 import { Dialog, MoneyInput, PageHead, Seg, Toggle, money, ordinal } from '../components/ui'
 import TagEditBoard from '../components/TagEditBoard'
+import { buildTagSaleLedgerRow } from '../lib/tag-edit'
 
 export default function Players() {
-  const { players, tags, entries, events, season, isAdmin, reload, saveTag } = useData()
+  const { players, tags, entries, events, season, settings, isAdmin, reload, saveTag } = useData()
   const [divisionFilter, setDivisionFilter] = useState<'ALL' | Division>('ALL')
   const [query, setQuery] = useState('')
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null)
@@ -153,6 +154,18 @@ export default function Players() {
 
       if (season && (parsed.value != null || tags.some(t => t.player_id === editPlayer.id))) {
         await saveTag(editPlayer.id, editInTags ? parsed.value : null)
+      }
+      if (season && editInTags && !editPlayer.in_tags && settings.tagPrice > 0) {
+        await must(
+          supabase.from('pp_ledger').insert(
+            buildTagSaleLedgerRow({
+              seasonId: season.id,
+              playerId: editPlayer.id,
+              amount: settings.tagPrice,
+              note: `Tag buy-in — ${clean}`,
+            }),
+          ),
+        )
       }
     } catch (err) {
       setEditError(messageOf(err))
@@ -299,6 +312,18 @@ export default function Players() {
         supabase.from('pp_players').insert({ name: clean, division: newDivision, active: true, in_tags: addInTags }).select().single(),
       )
       if (parsed.value != null) await saveTag(created.id, parsed.value)
+      if (addInTags && season && settings.tagPrice > 0) {
+        await must(
+          supabase.from('pp_ledger').insert(
+            buildTagSaleLedgerRow({
+              seasonId: season.id,
+              playerId: created.id,
+              amount: settings.tagPrice,
+              note: `Tag buy-in — ${clean}`,
+            }),
+          ),
+        )
+      }
     } catch (err) {
       setAddError(messageOf(err))
       return

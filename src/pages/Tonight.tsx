@@ -26,6 +26,7 @@ import {
 import { useData, must } from '../lib/store'
 import { useSpecialEvents } from '../lib/special-events-store'
 import { matchSpecialEventForSchedule } from '../lib/special-events'
+import { insertTagSaleLedger } from '../lib/tag-edit'
 import ShareRecapDialog from '../components/ShareRecapDialog'
 import { buildPuttNightGraphicData, formatPuttNightRecap, type RecapGraphicData } from '../lib/share-recap'
 import { supabase } from '../lib/supabase'
@@ -936,6 +937,15 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
       const created = await must(
         supabase.from('pp_players').insert(newPlayerInsert(clean, pDiv, buyingTag)).select().single(),
       )
+      if (buyingTag && season && settings.tagPrice > 0) {
+        await insertTagSaleLedger({
+          seasonId: season.id,
+          eventId: event.id,
+          playerId: created.id,
+          amount: settings.tagPrice,
+          note: `Tag buy-in — ${clean}`,
+        })
+      }
       const checkedIn = await handleCheckinPlayer(created.id, pDiv, created)
       if (!checkedIn) setBuyingTag(current => buyingTagAfter(current, 'save-failure'))
     } catch (err) {
