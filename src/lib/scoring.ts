@@ -154,6 +154,7 @@ export function highScoreWinnerIds(
   return out
 }
 
+
 /** True if any nine on this entry reached the 50-point perfect round score. */
 export function hasPerfectNineScore(entry: Entry): boolean {
   return (
@@ -380,6 +381,7 @@ function rank(entries: Entry[], o: RankOpts): Ranked[] {
   for (const e of unscored) out.push({ entry: e, totals: totals(e), place: 0 })
   return out
 }
+
 
 /** Final night order: finalists by 27-hole total, then everyone else by their 18. */
 export function rankFinal(entries: Entry[], s: Settings): Ranked[] {
@@ -620,6 +622,7 @@ export function distribute(ranked: Ranked[], values: number[]): Map<string, numb
   return out
 }
 
+
 // ---------------------------------------------------------------------------
 // Tags — highest finisher among tag holders gets the lowest tag.
 // Only players who bought in (inTags) are in the pool. Omit inTags to keep
@@ -684,6 +687,20 @@ export function nonCutTagAssignments(
     if (tag != null) out.set(r.entry.id, tag)
   }
   return out
+}
+
+
+/** Finalists whose Final 9 round is missing or still has unscored stations. */
+export function unfinishedFinalists(entries: readonly Entry[]): Entry[] {
+  return entries.filter(e => {
+    if (!e.made_final) return false
+    const st = e.station_scores?.final
+    if (Array.isArray(st) && st.length === 9) {
+      const scoredCount = st.filter(v => v === 0 || v === 1 || v === 2).length
+      if (scoredCount > 0 && scoredCount < 9) return true
+    }
+    return totals(e).f == null
+  })
 }
 
 /** The earliest event in the season is the one that deals tags. */

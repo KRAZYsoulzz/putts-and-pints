@@ -43,7 +43,7 @@ import {
   type Player,
   type PPEvent,
 } from '../lib/types'
-import { applyScoreDirty, byEntryOrder, canAdvanceToStatus, canConfirmCut, cents, computeNineCommit, cutConfirmationReady, displayedBack, displayedFront, duplicateTagIns, effectiveCut, eighteenGridRows, final9EntryOrder, hasPerfectNineScore, highScoreWinnerIds, isOpeningTagNight, isSeason9Week1, liveNightTotal, MAX_FINAL, MAX_NINE, mergeNinePatch, nonCutTagAssignments, qualifiers, seasonHighScoreRecord, suggestedCut, tonightBoard, totals, week1AllowsScorePatch, type Ranked } from '../lib/scoring'
+import { applyScoreDirty, byEntryOrder, canAdvanceToStatus, canConfirmCut, cents, computeNineCommit, cutConfirmationReady, displayedBack, displayedFront, duplicateTagIns, effectiveCut, eighteenGridRows, final9EntryOrder, hasPerfectNineScore, highScoreWinnerIds, isOpeningTagNight, isSeason9Week1, liveNightTotal, MAX_FINAL, MAX_NINE, mergeNinePatch, nonCutTagAssignments, qualifiers, seasonHighScoreRecord, suggestedCut, tonightBoard, totals, unfinishedFinalists, week1AllowsScorePatch, type Ranked } from '../lib/scoring'
 import { completeRefresh, requestRefresh, type ScoreBoard } from '../lib/score-refresh'
 import { balances, bonusPayoutsByEntry, clampPaidPlaces, divisionResult, eventLedgerPosted, effectiveBar, eventMoney, otherDivisionNights, paidPlaceCount, payoutPool, payoutsForPlaceCount, PLACE_REMAINDER_BACKUP_NOTE, placeBudget, placeRemainder, postedBonusCost, postedPlaceRemainder, postedRemainderBackup, suggestedPaidPlaces } from '../lib/money'
 import { duplicateName, friendlyError, normalizeName, parseTag, payoutIssue, payoutRejectMessage, tagTakenTonight } from '../lib/validation'
@@ -551,9 +551,10 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
 
   const placeKey = `${event?.id ?? ''}|${division}`
 
-  // Suggest payouts the first time a night reaches results, instead of leaving every place at $0.
+  // Suggest payouts as soon as a night reaches Final 9 or Results, so the director can
+  // preview and adjust paid places for announcements before closing scoring.
   useEffect(() => {
-    if (!event || event.status !== 'results' || !isAdmin || isSeason9Week1(event) || isWeek1Event(event)) return
+    if (!event || (event.status !== 'final9' && event.status !== 'results') || !isAdmin || isSeason9Week1(event) || isWeek1Event(event)) return
     if (prefilled.current.has(event.id)) return
     if ((event.payouts_men?.length ?? 0) > 0 && (event.payouts_women?.length ?? 0) > 0) {
       prefilled.current.add(event.id)
@@ -646,7 +647,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
   // Auto-keep unedited (or over-pool) place payouts synced when the net pool changes
   // (e.g. when High Score / Perfect 4 / Perfect 5 hits or Bar Match is updated).
   useEffect(() => {
-    if (!event || !isAdmin || event.status !== 'results' || isSeason9Week1(event) || isWeek1Event(event)) return
+    if (!event || !isAdmin || (event.status !== 'final9' && event.status !== 'results') || isSeason9Week1(event) || isWeek1Event(event)) return
     const patch: Partial<PPEvent> = {}
     for (const d of DIVS) {
       const closed = d === 'M' ? Boolean(event.pp_closed_men) : Boolean(event.pp_closed_women)
@@ -1185,6 +1186,21 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     const evEntries = entriesRef.current.filter(e => e.event_id === event.id)
     const pending = { dirty: dirtyScores.current.size, saves: scoreSaves.current, refreshing: refreshLock.current }
     if (!canAdvanceToStatus(event.status, status, evEntries, pending, event)) return
+    if (status === 'results' && event.status === 'final9') {
+      const unfinished = unfinishedFinalists(evEntries)
+      if (unfinished.length > 0) {
+        const names = unfinished
+          .slice(0, 4)
+          .map(e => playerById.get(e.player_id)?.name ?? 'Player')
+          .join(', ')
+        const more = unfinished.length > 4 ? ` +${unfinished.length - 4} more` : ''
+        const ok = await askConfirm(
+          `${unfinished.length} finalist${unfinished.length === 1 ? '' : 's'} still haven't finished Final 9 (${names}${more}).\n\nMoving to Results locks player mobile scorecards. You can preview payouts and adjust paid places at the bottom of Final 9 without locking scorecards.\n\nMove to Results anyway?`,
+          { title: 'Final 9 Still In Progress', confirmLabel: 'Move to Results anyway', danger: true },
+        )
+        if (!ok) return
+      }
+    }
     if (status === 'final9' || status === 'results') {
       if (event.status === 'checkin' || event.status === 'scoring') {
         const patch: Partial<PPEvent> = { status }
@@ -1836,6 +1852,144 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
               })}
             </tbody>
           </table>
+        </div>
+      </div>
+    )
+  })()
+
+  const renderPayoutControls = (showOverrideClose: boolean) => (
+    <div style={{ marginTop: 8 }}>
+      {paidPlaces > 0 && (
+        <>
+          <div className="row" role="group" aria-labelledby="paid-places-label" style={{ background: 'var(--surface-1)', padding: '4px 10px', borderRadius: 6, border: '1px solid var(--line)', marginBottom: 6 }}>
+            <span id="paid-places-label" className="eyebrow" style={{ marginRight: 6 }}>Paid places</span>
+            <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Fewer paid places" onClick={() => stepPaidPlaces(-1)} disabled={isSeason9Week1(event) || paidPlaces <= 1}>
+              <Minus size={14} />
+            </button>
+            <span className="num strong" style={{ margin: '0 8px', fontSize: 16, minWidth: 16, textAlign: 'center' }} aria-live="polite" aria-atomic="true">
+              {paidPlaces}
+            </span>
+            <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="More paid places" onClick={() => stepPaidPlaces(1)} disabled={isSeason9Week1(event) || paidPlaces >= counts[division]}>
+              <Plus size={14} />
+            </button>
+          </div>
+          <p className="muted" style={{ fontSize: 12, margin: '0 0 8px' }}>
+            Season default is {suggestedPlaces} for {counts[division]} players (1 per {settings.paidEvery}). Suggested checks step by $5. {money(placeRemainder(pool))} goes to the Perfect Round pot.
+          </p>
+        </>
+      )}
+      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <span style={{ fontSize: 12, color: 'var(--text-2)' }}>Place payout amounts</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={useSuggested} disabled={paidPlaces <= 0 || isSeason9Week1(event)}>Use suggested</button>
+      </div>
+      <div className="stack" style={{ gap: 6 }}>
+        {Array.from({ length: paidPlaces }, (_, idx) => (
+          <div key={idx} className="row" style={{ justifyContent: 'space-between' }}>
+            <span className="muted" style={{ fontSize: 12 }}>{ordinal(idx + 1)} place</span>
+            <div style={{ width: 120 }}>
+              <MoneyInput
+                value={Number(payoutsList[idx] ?? 0)}
+                disabled={isSeason9Week1(event)}
+                aria-label={`${ordinal(idx + 1)} place payout`}
+                silentInvalid
+                onEdit={clearPayoutNote}
+                onChange={val => savePayout(idx, val)}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+      {payoutProblem === 'increment' && (
+        <small className="field-error">Place checks have to be multiples of $5.</small>
+      )}
+      {payoutProblem === 'over' && (
+        <div className="stack" style={{ gap: 6 }}>
+          <small className="field-error">
+            Place checks add up to {money(allocated)}, which is {money(cents(allocated - pool))} over the {money(pool)} net pool.
+          </small>
+          {showOverrideClose && !isDivisionClosed && divisionDeficit <= 0 && divDuplicateTags.length === 0 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ borderColor: 'var(--orange)', color: 'var(--orange)', alignSelf: 'flex-start' }}
+              disabled={isFinalizing}
+              onClick={() => void handleCloseDivision(division, { overrideOverPool: true })}
+            >
+              Override & Close (Cover {money(cents(allocated - pool))} from Pot)
+            </button>
+          )}
+        </div>
+      )}
+      {payoutProblem === 'negative' && (
+        <small className="field-error">Payouts can’t be negative.</small>
+      )}
+      {!overPool && payoutNoteText && <small className="field-error">{payoutNoteText}</small>}
+    </div>
+  )
+
+  const final9PayoutPrepPanel = (() => {
+    if (!isAdmin || isWeek1Locked || counts[division] === 0) return null
+    const fixedBonusTotal = cents(
+      result.bonuses
+        .filter(b => b.type !== 'perfect_round')
+        .reduce((sum, b) => sum + b.amounts.reduce((s, v) => s + v, 0), 0),
+    )
+    const entryById = new Map(divEntries.map(e => [e.id, e]))
+    return (
+      <div className="panel panel-pad stack" style={{ gap: 12, marginTop: 14 }}>
+        <div>
+          <div className="strong" style={{ fontSize: 15 }}>
+            Payout Setup &amp; Announcements Preview ({division === 'M' ? "Men's" : "Women's"})
+          </div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+            Set paid places and jot down payouts while Final 9 finishes — player scorecards stay unlocked until you move to Results.
+          </div>
+        </div>
+        <div className="grid-2" style={{ gap: 16 }}>
+          <div className="stack" style={{ gap: 6 }}>
+            <div className="eyebrow">Payout Pool &amp; Allocation</div>
+            <div className="kv"><dt>Entry share (purse)</dt><dd>{counts[division]} × {money(settings.entryFee - settings.perfectRoundShare)}</dd></div>
+            <div className="kv"><dt>Bar match</dt><dd>+{money(barAmount)}</dd></div>
+            <div className="kv">
+              <dt>Fixed bonuses (Backup / PR pot)</dt>
+              <dd style={{ color: fixedBonusTotal > 0 ? 'var(--orange)' : 'var(--text)' }}>{money(fixedBonusTotal)}</dd>
+            </div>
+            <div className="kv"><dt>Available pool</dt><dd style={{ color: 'var(--teal)' }}>{money(pool)}</dd></div>
+            <div className="kv"><dt>Allocated</dt><dd>{money(allocated)}</dd></div>
+            <div className="kv"><dt>Remainder to Perfect Round</dt><dd>+{money(toPerfectRound)}</dd></div>
+            {toBackup > 0 && (
+              <div className="kv"><dt>Remainder to Backup</dt><dd>+{money(toBackup)} over the cap</dd></div>
+            )}
+            <div className="kv">
+              <dt>Left in the purse</dt>
+              <dd style={{ color: purseLeft < -0.001 ? 'var(--danger)' : 'var(--text)' }}>{money(purseLeft)}</dd>
+            </div>
+            {result.bonuses.length > 0 && (
+              <div style={{ marginTop: 6 }}>
+                <div className="eyebrow" style={{ marginBottom: 4 }}>Bonuses Hit So Far</div>
+                <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  {result.bonuses.map(b => {
+                    const winners = b.entryIds
+                      .map(eid => {
+                        const ent = entryById.get(eid)
+                        return ent ? (playerById.get(ent.player_id)?.name ?? 'Unknown') : null
+                      })
+                      .filter((n): n is string => Boolean(n))
+                    const setsBar = b.type === 'high_score' && openingNight
+                    return (
+                      <span key={b.type} className="chip chip-orange" style={{ fontSize: 11 }}>
+                        {AWARD_LABEL[b.type]}: {winners.join(', ')}
+                        {setsBar ? ' ($0)' : ` · ${money(b.each)}${b.entryIds.length > 1 ? ' ea' : ''}`}
+                      </span>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+          <div>
+            {canEditPayouts && renderPayoutControls(false)}
+          </div>
         </div>
       </div>
     )
@@ -3271,6 +3425,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
             />
           )}
           {nonCutTagsPanel}
+          {final9PayoutPrepPanel}
         </div>
       )}
 
@@ -3707,75 +3862,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                 <dd style={{ color: 'var(--orange)' }}>+{money(prEntryShare)}</dd>
               </div>
 
-              {isAdmin && canEditPayouts && (
-                <div style={{ marginTop: 8 }}>
-                  {paidPlaces > 0 && (
-                    <>
-                      <div className="row" role="group" aria-labelledby="paid-places-label" style={{ background: 'var(--surface-1)', padding: '4px 10px', borderRadius: 6, border: '1px solid var(--line)', marginBottom: 6 }}>
-                        <span id="paid-places-label" className="eyebrow" style={{ marginRight: 6 }}>Paid places</span>
-                        <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Fewer paid places" onClick={() => stepPaidPlaces(-1)} disabled={isSeason9Week1(event) || paidPlaces <= 1}>
-                          <Minus size={14} />
-                        </button>
-                        <span className="num strong" style={{ margin: '0 8px', fontSize: 16, minWidth: 16, textAlign: 'center' }} aria-live="polite" aria-atomic="true">
-                          {paidPlaces}
-                        </span>
-                        <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="More paid places" onClick={() => stepPaidPlaces(1)} disabled={isSeason9Week1(event) || paidPlaces >= counts[division]}>
-                          <Plus size={14} />
-                        </button>
-                      </div>
-                      <p className="muted" style={{ fontSize: 12, margin: '0 0 8px' }}>
-                        Season default is {suggestedPlaces} for {counts[division]} players (1 per {settings.paidEvery}). Suggested checks step by $5. {money(placeRemainder(pool))} goes to the Perfect Round pot.
-                      </p>
-                    </>
-                  )}
-                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-                    <span style={{ fontSize: 12, color: 'var(--text-2)' }}>Place payout amounts</span>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={useSuggested} disabled={paidPlaces <= 0 || isSeason9Week1(event)}>Use suggested</button>
-                  </div>
-                  <div className="stack" style={{ gap: 6 }}>
-                    {Array.from({ length: paidPlaces }, (_, idx) => (
-                      <div key={idx} className="row" style={{ justifyContent: 'space-between' }}>
-                        <span className="muted" style={{ fontSize: 12 }}>{ordinal(idx + 1)} place</span>
-                        <div style={{ width: 120 }}>
-                          <MoneyInput
-                            value={Number(payoutsList[idx] ?? 0)}
-                            disabled={isSeason9Week1(event)}
-                            aria-label={`${ordinal(idx + 1)} place payout`}
-                            silentInvalid
-                            onEdit={clearPayoutNote}
-                            onChange={val => savePayout(idx, val)}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {payoutProblem === 'increment' && (
-                    <small className="field-error">Place checks have to be multiples of $5.</small>
-                  )}
-                  {payoutProblem === 'over' && (
-                    <div className="stack" style={{ gap: 6 }}>
-                      <small className="field-error">
-                        Place checks add up to {money(allocated)}, which is {money(cents(allocated - pool))} over the {money(pool)} net pool.
-                      </small>
-                      {!isDivisionClosed && divisionDeficit <= 0 && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          style={{ borderColor: 'var(--orange)', color: 'var(--orange)', alignSelf: 'flex-start' }}
-                          disabled={isFinalizing}
-                          onClick={() => void handleCloseDivision(division, { overrideOverPool: true })}
-                        >
-                          Override & Close (Cover {money(cents(allocated - pool))} from Pot)
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {payoutProblem === 'negative' && (
-                    <small className="field-error">Payouts can’t be negative.</small>
-                  )}
-                  {!overPool && payoutNoteText && <small className="field-error">{payoutNoteText}</small>}
-                </div>
-              )}
+              {isAdmin && canEditPayouts && renderPayoutControls(true)}
 
               <DivisionCloseoutPanel
                 closed={isDivisionClosed}

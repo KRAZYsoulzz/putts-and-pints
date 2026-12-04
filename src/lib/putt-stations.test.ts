@@ -1,7 +1,7 @@
 // Run: npx tsx src/lib/putt-stations.test.ts
 import assert from 'node:assert/strict'
 import { DEFAULT_SETTINGS } from './settings'
-import { canConfirmCut, computeNineCommit, duplicateTagIns, hasPerfectNineScore, highScoreWinnerIds, nonCutTagAssignments, rankFinal, redistributeTags, tonightBoard, totals } from './scoring'
+import { canConfirmCut, computeNineCommit, duplicateTagIns, hasPerfectNineScore, highScoreWinnerIds, nonCutTagAssignments, rankFinal, redistributeTags, tonightBoard, totals, unfinishedFinalists } from './scoring'
 import { bonusPayoutsByEntry, divisionResult } from './money'
 import { buildDivisionClosePreview, planSplitClose } from './closeout'
 import {
@@ -727,6 +727,18 @@ const fullMakes = (val: 0 | 1 | 2 = 2): StationMake[] =>
   assert.equal(dupIn.length, 1)
   assert.equal(dupIn[0].tag, 14)
   assert.equal(dupIn[0].entries.length, 2)
+
+  // Unfinished finalists detection before switching from Final 9 -> Results
+  const partialFinal = emptyNineStations()
+  partialFinal[0] = 2
+  partialFinal[1] = 1
+  const finUnfinished = unfinishedFinalists([
+    makeEntry({ id: 'f-done', made_final: true, score_final: 30, station_scores: { final: fullMakes(1) } }),
+    makeEntry({ id: 'f-partial', made_final: true, score_final: 8, station_scores: { final: partialFinal } }),
+    makeEntry({ id: 'f-unstarted', made_final: true, score_final: null }),
+    makeEntry({ id: 'f-cut', made_final: false, score_final: null }),
+  ])
+  assert.deepEqual(finUnfinished.map(e => e.id), ['f-partial', 'f-unstarted'])
 
   // Tag Fund auto-sale ledger helper & catch-up calculation
   const saleRow = buildTagSaleLedgerRow({ seasonId: 's1', playerId: 'p1', amount: 20, note: 'Tag buy-in — Alex' })
