@@ -7,6 +7,8 @@ export const DEFAULT_SETTINGS: Settings = {
   barMatchCap: 150,
   perfectRoundCap: 250,
   tagPrice: 20,
+  replacementTagPrice: 10,
+  tagGraveyard: { M: [], W: [] },
   bonus: { perfect5: 10, perfect4: 10, highScore: 10 },
   points: [10, 8, 6, 4, 2],
   cutRounding: 'down',
@@ -41,6 +43,11 @@ export function resolveSettings(stored?: Partial<Settings> | null): Settings {
       ...((s.pp_pot_visibility ?? {}) as Partial<Record<import('./types').Fund, boolean>>),
     },
     pp_pot_visibility: { ...(s.pp_pot_visibility ?? {}) },
+    replacementTagPrice: s.replacementTagPrice ?? DEFAULT_SETTINGS.replacementTagPrice,
+    tagGraveyard: {
+      M: [...(s.tagGraveyard?.M ?? [])],
+      W: [...(s.tagGraveyard?.W ?? [])],
+    },
     points: s.points?.length ? s.points : DEFAULT_SETTINGS.points,
   }
 }

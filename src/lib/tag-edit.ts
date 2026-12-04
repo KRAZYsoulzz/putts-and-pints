@@ -1,6 +1,9 @@
 import { supabase } from './supabase'
+import type { Division, RetiredTagEntry } from './types'
 
 export type TagDraft = Record<string, number | null>
+export type TagGraveyard = { M: RetiredTagEntry[]; W: RetiredTagEntry[] }
+export const REPLACEMENT_TAG_NOTE_PREFIX = 'Replacement tag'
 
 /**
  * Swaps or moves tag numbers between two players in a tag edit draft.
@@ -84,17 +87,89 @@ export async function insertTagSaleLedger(params: {
   if (error) throw new Error(error.message)
 }
 
-/** Computes how much in tag buy-in revenue is missing from the `tag_fund` ledger. */
+/** Computes how much in initial tag buy-in revenue is missing from the `tag_fund` ledger (excludes replacement tag fees). */
 export function missingTagSaleAmount(
   inTagsCount: number,
   tagPrice: number,
-  ledger: ReadonlyArray<{ fund: string; kind: string; amount: number }>,
+  ledger: ReadonlyArray<{ fund: string; kind: string; amount: number; note?: string | null }>,
 ): { expected: number; logged: number; missing: number; missingCount: number } {
   const expected = Math.max(0, inTagsCount) * Math.max(0, tagPrice)
   const logged = ledger
-    .filter(r => r.fund === 'tag_fund' && r.kind === 'tag_sale')
+    .filter(
+      r =>
+        r.fund === 'tag_fund' &&
+        r.kind === 'tag_sale' &&
+        !(r.note ?? '').startsWith(REPLACEMENT_TAG_NOTE_PREFIX),
+    )
     .reduce((sum, r) => sum + Number(r.amount || 0), 0)
   const missing = Math.max(0, expected - logged)
   const missingCount = tagPrice > 0 ? Math.round(missing / tagPrice) : 0
   return { expected, logged, missing, missingCount }
+}
+
+/** Next fresh tag number above both active tags and retired graveyard tags in a division. */
+export function nextAvailableTagNumber(
+  activeTags: ReadonlyArray<number | null | undefined>,
+  graveyardEntries: ReadonlyArray<{ tag: number }>,
+): number {
+  let max = 0
+  for (const t of activeTags) {
+    if (typeof t === 'number' && Number.isFinite(t) && t > max) max = t
+  }
+  for (const g of graveyardEntries) {
+    if (Number.isFinite(g.tag) && g.tag > max) max = g.tag
+  }
+  return max + 1
+}
+
+/** Adds (or updates) a retired tag entry in the given division's graveyard, sorted ascending. */
+export function retireTagInGraveyard(
+  graveyard: { M?: readonly RetiredTagEntry[]; W?: readonly RetiredTagEntry[] } | undefined,
+  division: Division,
+  entry: RetiredTagEntry,
+): TagGraveyard {
+  const next: TagGraveyard = {
+    M: [...(graveyard?.M ?? [])],
+    W: [...(graveyard?.W ?? [])],
+  }
+  next[division] = [
+    ...next[division].filter(item => item.tag !== entry.tag),
+    entry,
+  ].sort((a, b) => a.tag - b.tag)
+  return next
+}
+
+/** Removes a tag from the given division's graveyard so it can re-enter rotation. */
+export function restoreTagFromGraveyard(
+  graveyard: { M?: readonly RetiredTagEntry[]; W?: readonly RetiredTagEntry[] } | undefined,
+  division: Division,
+  tag: number,
+): TagGraveyard {
+  const next: TagGraveyard = {
+    M: [...(graveyard?.M ?? [])],
+    W: [...(graveyard?.W ?? [])],
+  }
+  next[division] = next[division].filter(item => item.tag !== tag)
+  return next
+}
+
+/** Builds a `tag_fund` ledger row for a $10 replacement tag purchase. */
+export function buildReplacementTagLedgerRow(params: {
+  seasonId: string
+  playerId: string
+  playerName: string
+  amount: number
+  retiredTag: number | null
+  newTag: number
+}) {
+  const tagDesc =
+    params.retiredTag != null
+      ? `(#${params.retiredTag} retired → #${params.newTag})`
+      : `(#${params.newTag})`
+  return buildTagSaleLedgerRow({
+    seasonId: params.seasonId,
+    playerId: params.playerId,
+    amount: params.amount,
+    note: `${REPLACEMENT_TAG_NOTE_PREFIX} ${tagDesc} — ${params.playerName}`,
+  })
 }

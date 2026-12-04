@@ -4,7 +4,17 @@ import { DEFAULT_SETTINGS } from './settings'
 import { canConfirmCut, computeNineCommit, duplicateTagIns, hasPerfectNineScore, highScoreWinnerIds, nonCutTagAssignments, rankFinal, redistributeTags, tonightBoard, totals } from './scoring'
 import { bonusPayoutsByEntry, divisionResult } from './money'
 import { buildDivisionClosePreview, planSplitClose } from './closeout'
-import { buildTagSaleLedgerRow, diffTagDraft, findDuplicateTags, missingTagSaleAmount, swapDraftTags } from './tag-edit'
+import {
+  buildReplacementTagLedgerRow,
+  buildTagSaleLedgerRow,
+  diffTagDraft,
+  findDuplicateTags,
+  missingTagSaleAmount,
+  nextAvailableTagNumber,
+  restoreTagFromGraveyard,
+  retireTagInGraveyard,
+  swapDraftTags,
+} from './tag-edit'
 import {
   allCardIdsFromEventCards,
   generateEventCards,
@@ -723,8 +733,35 @@ const fullMakes = (val: 0 | 1 | 2 = 2): StationMake[] =>
   assert.equal(saleRow.fund, 'tag_fund')
   assert.equal(saleRow.kind, 'tag_sale')
   assert.equal(saleRow.amount, 20)
-  const gap = missingTagSaleAmount(34, 20, [{ fund: 'tag_fund', kind: 'tag_sale', amount: 520 }])
-  assert.deepEqual(gap, { expected: 680, logged: 520, missing: 160, missingCount: 8 })
+  const gap = missingTagSaleAmount(34, 20, [
+    { fund: 'tag_fund', kind: 'tag_sale', amount: 520, note: 'Tag buy-ins' },
+    { fund: 'tag_fund', kind: 'tag_sale', amount: 10, note: 'Replacement tag (#12 retired → #28) — Alex' },
+  ])
+  assert.deepEqual(
+    gap,
+    { expected: 680, logged: 520, missing: 160, missingCount: 8 },
+    '$10 replacement tag fees do not mask missing initial $20 tag buy-ins',
+  )
+
+  // Tag Graveyard helpers & $10 replacement tag ledger row
+  const g1 = retireTagInGraveyard(undefined, 'M', { tag: 12, playerName: 'Alex', note: 'Lost tag' })
+  const g2 = retireTagInGraveyard(g1, 'M', { tag: 28, playerName: 'Sam', note: 'Broken' })
+  assert.deepEqual(g2.M.map(x => x.tag), [12, 28])
+  assert.equal(nextAvailableTagNumber([1, 2, 27], g2.M), 29, 'skips retired graveyard tags when picking next tag')
+  const g3 = restoreTagFromGraveyard(g2, 'M', 12)
+  assert.deepEqual(g3.M.map(x => x.tag), [28])
+  const repRow = buildReplacementTagLedgerRow({
+    seasonId: 's1',
+    playerId: 'p1',
+    playerName: 'Alex',
+    amount: 10,
+    retiredTag: 12,
+    newTag: 29,
+  })
+  assert.equal(repRow.fund, 'tag_fund')
+  assert.equal(repRow.kind, 'tag_sale')
+  assert.equal(repRow.amount, 10)
+  assert.match(repRow.note, /^Replacement tag \(#12 retired → #29\) — Alex$/)
 }
 
 // ---------------------------------------------------------------------------

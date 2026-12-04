@@ -1727,6 +1727,47 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     .reduce((sum, r) => sum + Math.abs(Number(r.amount)), 0))
   const recordedPerfectRound = recordedPayout('perfect_round')
 
+  // Projector displays both Men's and Women's leaderboards together, so compute both divisions' pots.
+  const projectorDivData = (() => {
+    if (!isProjector) return null
+    const priorL = ledger.filter(r => r.event_id !== event.id)
+    const buildDiv = (d: Division) => {
+      const divBonus = event.status === 'complete' ? postedBonusCost(ledger, event.id, d) : 0
+      const divPool = payoutPool(counts[d], barOf(event, d), settings, divBonus)
+      const curB = balances(ledger, d)
+      const posted = ledger.some(r => r.event_id === event.id && r.division === d && r.kind === 'entry')
+      let pr = curB.perfect_round
+      let bk = curB.backup
+      if ((event.status === 'results' || event.status === 'complete') && !posted) {
+        if (d === division) {
+          pr = perfectRoundShown
+          bk = backupShown
+        } else {
+          const dRes = divisionResult({
+            division: d,
+            entries: entries.filter(e => e.event_id === event.id && e.division === d),
+            payoutPlaces: (d === 'M' ? event.payouts_men : event.payouts_women) ?? [],
+            settings,
+            balances: balances(priorL, d),
+            barMatch: barOf(event, d),
+            priorRecord: priorRecords[d],
+            openingNight,
+            cohort: otherDivisionNights(d, event.id, entries, ledger),
+            tagPlan: isOpeningTagNight(events, event.id) ? 'opening' : 'redistribute',
+            inTags,
+            bonusesFromPot: event.status !== 'complete',
+          })
+          const prDelta = cents(dRes.ledger.filter(r => r.fund === 'perfect_round').reduce((s, r) => s + Number(r.amount), 0))
+          const bkDelta = cents(dRes.ledger.filter(r => r.fund === 'backup').reduce((s, r) => s + Number(r.amount), 0))
+          pr = cents(curB.perfect_round + prDelta)
+          bk = cents(curB.backup + bkDelta)
+        }
+      }
+      return { pool: divPool, pr, bk }
+    }
+    return { M: buildDiv('M'), W: buildDiv('W') }
+  })()
+
   const viewingOther = viewEventId != null && liveEvent != null && viewEventId !== liveEvent.id
   const eventLabel = event.name?.trim() || 'Tonight’s Tournament'
   const isPublicLeaderboard = !isAdmin && event.status !== 'complete'
@@ -1959,42 +2000,116 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
       )}
 
       <div className="stats section">
-        <Stat
-          label={isProjector ? 'Field' : `${division === 'M' ? "Men's" : "Women's"} Field`}
-          value={isProjector ? entries.filter(e => e.event_id === event.id).length : divEntries.length}
-          sub={isProjector ? `${counts.M} men · ${counts.W} women checked in` : 'Players checked in'}
-        />
-        {(!isPublicLeaderboard || settings.potsVisibility?.purse !== false) && (
-          <Stat
-            label="Payout Pool"
-            value={money(pool)}
-            sub={bonusCost > 0
-              ? `${money(settings.entryFee - settings.perfectRoundShare)}/player + ${money(barAmount)} bar − ${money(bonusCost)} bonuses`
-              : `${money(settings.entryFee - settings.perfectRoundShare)}/player + ${money(barAmount)} bar`}
-          />
-        )}
-        {(!isPublicLeaderboard || (
-          settings.pp_pot_visibility?.[`perfect_round_${division}`] ??
-          settings.pp_pot_visibility?.perfect_round ??
-          settings.potsVisibility?.perfect_round ??
-          true
-        )) && (
-          <Stat
-            label="Perfect Round Pot"
-            value={money(perfectRoundShown)}
-            sub={previewPot
-              ? `After tonight’s $2 per entry · Backup ${money(backupShown)} · cap $${settings.perfectRoundCap}`
-              : `Backup Pot: ${money(backupShown)} (Cap $${settings.perfectRoundCap})`}
-          />
-        )}
-        {(!isPublicLeaderboard || settings.potsVisibility?.high_score !== false) && (
-          <Stat
-            label="Score To Beat"
-            value={records[division] != null ? `${records[division]} pts` : 'No record yet'}
-            sub={openingNight
-              ? 'Tonight sets the bar. High score pays $0.'
-              : 'Beating this wins the high-score bonus'}
-          />
+        {isProjector && projectorDivData ? (() => {
+          const prVis = (d: Division) =>
+            !isPublicLeaderboard || (
+              settings.pp_pot_visibility?.[`perfect_round_${d}`] ??
+              settings.pp_pot_visibility?.perfect_round ??
+              settings.potsVisibility?.perfect_round ??
+              true
+            )
+          const showPrM = prVis('M')
+          const showPrW = prVis('W')
+          return (
+            <>
+              <Stat
+                label="Field"
+                value={
+                  <span className="projector-dual-stat">
+                    <span><em className="pds-div pds-m">M</em> {counts.M}</span>
+                    <span className="pds-sep">·</span>
+                    <span><em className="pds-div pds-w">W</em> {counts.W}</span>
+                  </span>
+                }
+              />
+              {(!isPublicLeaderboard || settings.potsVisibility?.purse !== false) && (
+                <Stat
+                  label="Payout Pool"
+                  value={
+                    <span className="projector-dual-stat">
+                      <span><em className="pds-div pds-m">M</em> {money(projectorDivData.M.pool)}</span>
+                      <span className="pds-sep">·</span>
+                      <span><em className="pds-div pds-w">W</em> {money(projectorDivData.W.pool)}</span>
+                    </span>
+                  }
+                />
+              )}
+              {(showPrM || showPrW) && (
+                <Stat
+                  label="Perfect Round Pot"
+                  value={
+                    <span className="projector-dual-stat">
+                      {showPrM && (
+                        <span>
+                          <em className="pds-div pds-m">M</em> {money(projectorDivData.M.pr)}
+                          {projectorDivData.M.bk > 0 && <small className="pds-bk"> (+{money(projectorDivData.M.bk)})</small>}
+                        </span>
+                      )}
+                      {showPrM && showPrW && <span className="pds-sep">·</span>}
+                      {showPrW && (
+                        <span>
+                          <em className="pds-div pds-w">W</em> {money(projectorDivData.W.pr)}
+                          {projectorDivData.W.bk > 0 && <small className="pds-bk"> (+{money(projectorDivData.W.bk)})</small>}
+                        </span>
+                      )}
+                    </span>
+                  }
+                />
+              )}
+              {(!isPublicLeaderboard || settings.potsVisibility?.high_score !== false) && (
+                <Stat
+                  label="Score To Beat"
+                  value={
+                    <span className="projector-dual-stat">
+                      <span><em className="pds-div pds-m">M</em> {records.M != null ? records.M : '—'}</span>
+                      <span className="pds-sep">·</span>
+                      <span><em className="pds-div pds-w">W</em> {records.W != null ? records.W : '—'}</span>
+                    </span>
+                  }
+                />
+              )}
+            </>
+          )
+        })() : (
+          <>
+            <Stat
+              label={`${division === 'M' ? "Men's" : "Women's"} Field`}
+              value={divEntries.length}
+              sub="Players checked in"
+            />
+            {(!isPublicLeaderboard || settings.potsVisibility?.purse !== false) && (
+              <Stat
+                label="Payout Pool"
+                value={money(pool)}
+                sub={bonusCost > 0
+                  ? `${money(settings.entryFee - settings.perfectRoundShare)}/player + ${money(barAmount)} bar − ${money(bonusCost)} bonuses`
+                  : `${money(settings.entryFee - settings.perfectRoundShare)}/player + ${money(barAmount)} bar`}
+              />
+            )}
+            {(!isPublicLeaderboard || (
+              settings.pp_pot_visibility?.[`perfect_round_${division}`] ??
+              settings.pp_pot_visibility?.perfect_round ??
+              settings.potsVisibility?.perfect_round ??
+              true
+            )) && (
+              <Stat
+                label="Perfect Round Pot"
+                value={money(perfectRoundShown)}
+                sub={previewPot
+                  ? `After tonight’s $2 per entry · Backup ${money(backupShown)} · cap $${settings.perfectRoundCap}`
+                  : `Backup Pot: ${money(backupShown)} (Cap $${settings.perfectRoundCap})`}
+              />
+            )}
+            {(!isPublicLeaderboard || settings.potsVisibility?.high_score !== false) && (
+              <Stat
+                label="Score To Beat"
+                value={records[division] != null ? `${records[division]} pts` : 'No record yet'}
+                sub={openingNight
+                  ? 'Tonight sets the bar. High score pays $0.'
+                  : 'Beating this wins the high-score bonus'}
+              />
+            )}
+          </>
         )}
       </div>
 

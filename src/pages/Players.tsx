@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowLeftRight, Edit2, Plus, Trash2 } from 'lucide-react'
 import { useData, must } from '../lib/store'
 import { supabase } from '../lib/supabase'
-import { askConfirm, messageOf } from '../lib/notify'
+import { askConfirm, messageOf, reportInfo } from '../lib/notify'
 import { canDeletePlayer, entryScore27, historicalEighteenWrite, historicalEntryUpdatePayload, isSeason9Week1, totals, week1AllowsPlayerDelete } from '../lib/scoring'
 import { calculatePlayerBests } from '../lib/standings'
 import { duplicateName, normalizeName, parseTag, tagTakenOnRoster } from '../lib/validation'
@@ -15,10 +15,16 @@ import {
   type Division,
   type Entry,
   type Player,
+  type RetiredTagEntry,
 } from '../lib/types'
 import { Dialog, MoneyInput, PageHead, Seg, Toggle, money, ordinal } from '../components/ui'
 import TagEditBoard from '../components/TagEditBoard'
-import { buildTagSaleLedgerRow } from '../lib/tag-edit'
+import {
+  buildReplacementTagLedgerRow,
+  buildTagSaleLedgerRow,
+  restoreTagFromGraveyard,
+  retireTagInGraveyard,
+} from '../lib/tag-edit'
 
 export default function Players() {
   const { players, tags, entries, events, season, settings, isAdmin, reload, saveTag } = useData()
@@ -131,6 +137,10 @@ export default function Players() {
     if (!parsed.ok) { setEditError(parsed.error); return }
     if (parsed.value != null && tagTakenOnRoster(parsed.value, tags, players, editDivision, editPlayer.id)) {
       setEditError(`Tag #${parsed.value} is already held in this division.`)
+      return
+    }
+    if (parsed.value != null && (settings.tagGraveyard?.[editDivision] ?? []).some(g => g.tag === parsed.value)) {
+      setEditError(`Tag #${parsed.value} is in the Tag Graveyard. Restore it in Tag Edit Mode first.`)
       return
     }
     if (parsed.value != null && !season) {
@@ -302,6 +312,10 @@ export default function Players() {
       setAddError(`Tag #${parsed.value} is already held in this division.`)
       return
     }
+    if (parsed.value != null && (settings.tagGraveyard?.[newDivision] ?? []).some(g => g.tag === parsed.value)) {
+      setAddError(`Tag #${parsed.value} is in the Tag Graveyard. Restore it in Tag Edit Mode first.`)
+      return
+    }
     if (parsed.value != null && !season) {
       setAddError('Start a season before assigning a tag.')
       return
@@ -332,6 +346,79 @@ export default function Players() {
     setNewName('')
     setInitialTag('')
     setAddInTags(false)
+    reload()
+  }
+
+  const replacementTagPrice = settings.replacementTagPrice ?? 10
+
+  const persistTagGraveyard = async (nextGraveyard: { M: RetiredTagEntry[]; W: RetiredTagEntry[] }) => {
+    if (!season) throw new Error('Start a season before managing the Tag Graveyard.')
+    await must(
+      supabase
+        .from('pp_seasons')
+        .update({ settings: { ...season.settings, tagGraveyard: nextGraveyard } })
+        .eq('id', season.id),
+    )
+  }
+
+  const handleReplaceTag = async (params: {
+    player: Player
+    oldTag: number | null
+    newTag: number
+    chargeFee: boolean
+    note: string
+  }) => {
+    if (!season) return
+    const { player, oldTag, newTag, chargeFee, note } = params
+    if (oldTag != null) {
+      const nextGraveyard = retireTagInGraveyard(settings.tagGraveyard, player.division, {
+        tag: oldTag,
+        playerName: player.name,
+        note,
+        retiredAt: new Date().toISOString().slice(0, 10),
+      })
+      await persistTagGraveyard(nextGraveyard)
+    }
+    await saveTag(player.id, newTag)
+    if (chargeFee && replacementTagPrice > 0) {
+      await must(
+        supabase.from('pp_ledger').insert(
+          buildReplacementTagLedgerRow({
+            seasonId: season.id,
+            playerId: player.id,
+            playerName: player.name,
+            amount: replacementTagPrice,
+            retiredTag: oldTag,
+            newTag,
+          }),
+        ),
+      )
+    }
+    const feeMsg = chargeFee && replacementTagPrice > 0 ? ` (+${money(replacementTagPrice)} to Tag Fund)` : ''
+    reportInfo(
+      oldTag != null
+        ? `Retired #${oldTag} to Graveyard and issued #${newTag} to ${player.name}${feeMsg}.`
+        : `Issued replacement tag #${newTag} to ${player.name}${feeMsg}.`,
+    )
+    reload()
+  }
+
+  const handleRetireTag = async (div: Division, entry: RetiredTagEntry, holderPlayerId?: string) => {
+    if (!season) return
+    if (holderPlayerId) {
+      await saveTag(holderPlayerId, null)
+    }
+    const nextGraveyard = retireTagInGraveyard(settings.tagGraveyard, div, entry)
+    await persistTagGraveyard(nextGraveyard)
+    reportInfo(`Moved Tag #${entry.tag} to the ${div === 'M' ? "Men's" : "Women's"} Tag Graveyard.`)
+    reload()
+  }
+
+  const handleRestoreTag = async (div: Division, tagNum: number) => {
+    if (!season) return
+    const nextGraveyard = restoreTagFromGraveyard(settings.tagGraveyard, div, tagNum)
+    await persistTagGraveyard(nextGraveyard)
+    reportInfo(`Restored Tag #${tagNum} back into ${div === 'M' ? "Men's" : "Women's"} rotation.`)
     reload()
   }
 
@@ -370,7 +457,12 @@ export default function Players() {
           players={players}
           tags={tags}
           initialDivision={divisionFilter === 'W' ? 'W' : 'M'}
+          graveyard={settings.tagGraveyard}
+          replacementPrice={replacementTagPrice}
           onSaveTag={saveTag}
+          onReplaceTag={handleReplaceTag}
+          onRetireTag={handleRetireTag}
+          onRestoreTag={handleRestoreTag}
           onExit={() => setTagEditMode(false)}
         />
       ) : (

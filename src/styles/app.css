@@ -574,6 +574,29 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
   font-size: 20px;
   margin-top: 2px;
 }
+.projector-dual-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 17px;
+  line-height: 1.15;
+}
+.projector-dual-stat .pds-div {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-right: 1px;
+}
+.projector-dual-stat .pds-m { color: var(--orange); }
+.projector-dual-stat .pds-w { color: var(--teal); }
+.projector-dual-stat .pds-sep { color: var(--text-3); font-weight: 400; }
+.projector-dual-stat .pds-bk {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+}
 .projector-page .stat-sub {
   display: none;
 }

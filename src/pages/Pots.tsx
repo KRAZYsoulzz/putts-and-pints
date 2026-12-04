@@ -364,7 +364,7 @@ export default function Pots() {
               {money(sharedTagFund)}
             </div>
             <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-              {inTagsCount} in tags × {money(settings.tagPrice)} ({money(tagSaleGap.expected)} total). New tag buy-ins post automatically.
+              {inTagsCount} in tags × {money(settings.tagPrice)} ({money(tagSaleGap.expected)} buy-ins) + {money(settings.replacementTagPrice ?? 10)} replacement tags. Posts automatically.
             </p>
             {isAdmin && season && tagSaleGap.missing > 0 && (
               <button

@@ -60,6 +60,13 @@ export const COUNTBACK_LABEL: Record<CountbackKey, string> = {
 export type TieMode = 'split' | 'playoff' | 'countback'
 export type CutTieMode = 'include' | 'playoff' | 'countback'
 
+export interface RetiredTagEntry {
+  tag: number
+  playerName?: string
+  note?: string
+  retiredAt?: string
+}
+
 export interface Settings {
   entryFee: number
   perfectRoundShare: number
@@ -68,6 +75,8 @@ export interface Settings {
   barMatchCap: number
   perfectRoundCap: number
   tagPrice: number
+  replacementTagPrice?: number
+  tagGraveyard?: { M?: RetiredTagEntry[]; W?: RetiredTagEntry[] }
   bonus: { perfect5: number; perfect4: number; highScore: number }
   points: number[]
   cutRounding: 'down' | 'up'

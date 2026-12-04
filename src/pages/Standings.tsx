@@ -86,14 +86,14 @@ export default function Standings() {
       {/* Season Stats Banner */}
       <div className="stats section">
         <Stat
+          label="Season Points Leader"
+          value={officialLeaderboard[0] ? officialLeaderboard[0].playerName : '—'}
+          sub={officialLeaderboard[0] ? `${officialLeaderboard[0].points} season pts` : 'No events yet'}
+        />
+        <Stat
           label="High Score Record"
           value={records[division] != null ? `${records[division]} pts` : 'None yet'}
           sub={recordHolders?.[division]?.length ? `Held by ${recordHolders[division].join(', ')}` : "Official score to beat"}
-        />
-        <Stat
-          label="Leader"
-          value={officialLeaderboard[0] ? officialLeaderboard[0].playerName : '—'}
-          sub={officialLeaderboard[0] ? `${officialLeaderboard[0].points} season pts` : 'No events yet'}
         />
         <Stat
           label="Events Completed"
