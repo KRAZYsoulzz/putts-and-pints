@@ -43,7 +43,7 @@ import {
   type Player,
   type PPEvent,
 } from '../lib/types'
-import { applyScoreDirty, byEntryOrder, canAdvanceToStatus, canConfirmCut, cents, computeNineCommit, cutConfirmationReady, displayedBack, displayedFront, effectiveCut, eighteenGridRows, final9EntryOrder, hasPerfectNineScore, highScoreWinnerIds, isOpeningTagNight, isSeason9Week1, liveNightTotal, MAX_FINAL, MAX_NINE, mergeNinePatch, nonCutTagAssignments, qualifiers, seasonHighScoreRecord, suggestedCut, tonightBoard, totals, week1AllowsScorePatch, type Ranked } from '../lib/scoring'
+import { applyScoreDirty, byEntryOrder, canAdvanceToStatus, canConfirmCut, cents, computeNineCommit, cutConfirmationReady, displayedBack, displayedFront, duplicateTagIns, effectiveCut, eighteenGridRows, final9EntryOrder, hasPerfectNineScore, highScoreWinnerIds, isOpeningTagNight, isSeason9Week1, liveNightTotal, MAX_FINAL, MAX_NINE, mergeNinePatch, nonCutTagAssignments, qualifiers, seasonHighScoreRecord, suggestedCut, tonightBoard, totals, week1AllowsScorePatch, type Ranked } from '../lib/scoring'
 import { completeRefresh, requestRefresh, type ScoreBoard } from '../lib/score-refresh'
 import { balances, bonusPayoutsByEntry, clampPaidPlaces, divisionResult, eventLedgerPosted, effectiveBar, eventMoney, otherDivisionNights, paidPlaceCount, payoutPool, payoutsForPlaceCount, PLACE_REMAINDER_BACKUP_NOTE, placeBudget, placeRemainder, postedBonusCost, postedPlaceRemainder, postedRemainderBackup, suggestedPaidPlaces } from '../lib/money'
 import { duplicateName, friendlyError, normalizeName, parseTag, payoutIssue, payoutRejectMessage, tagTakenTonight } from '../lib/validation'
@@ -878,12 +878,17 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
       const held = tags.find(t => t.player_id === pId)?.tag_number ?? null
       const inTags = (known?.in_tags ?? player?.in_tags) === true
       const forgotTag = options?.forgotTag === true
+      const rawTagIn = checkinTagIn(inTags, held, forgotTag)
+      const takenBy = rawTagIn != null
+        ? entries.find(e => e.event_id === event.id && e.division === pDiv && e.tag_in === rawTagIn)
+        : null
+      const safeTagIn = takenBy ? null : rawTagIn
       const { error } = await supabase.from('pp_entries').upsert({
         event_id: event.id,
         player_id: pId,
         division: pDiv,
         paid: true,
-        tag_in: checkinTagIn(inTags, held, forgotTag),
+        tag_in: safeTagIn,
         awards: [],
       }, { onConflict: 'event_id,player_id', ignoreDuplicates: true })
       if (error) {
@@ -892,6 +897,10 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
         reportError(message)
         setCreateError(message)
         return false
+      }
+      if (takenBy && rawTagIn != null) {
+        const otherName = playerById.get(takenBy.player_id)?.name ?? 'another player'
+        reportError(`${playerName} checked in without a tag — #${rawTagIn} is already assigned to ${otherName} tonight. Set their Tag In below.`)
       }
       setSearchName('')
       setCreateError('')
@@ -1370,6 +1379,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     highScoreLiability: 0,
     sharedCharges: 0,
   }).deficit
+  const divDuplicateTags = duplicateTagIns(divEntries, inTags)
 
   const savePayout = (idx: number, val: number) => {
     if (!canEditPayouts) return
@@ -1446,6 +1456,14 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     }
     const overrideOverPool = Boolean(options?.overrideOverPool)
     const group = entries.filter(e => e.event_id === event.id && e.division === targetDiv)
+    const dupTags = duplicateTagIns(group, inTags)
+    if (dupTags.length > 0) {
+      const desc = dupTags
+        .map(d => `#${d.tag} (${d.entries.map(e => playerById.get(e.player_id)?.name ?? 'Unknown').join(', ')})`)
+        .join('; ')
+      reportError(`Fix duplicate Tag In before closing: ${desc}.`)
+      return
+    }
     const list = divisionPayouts(event, targetDiv)
     const net = payoutPool(group.length, barOf(event, targetDiv), settings, 0)
     const issue = payoutIssue(list, placeBudget(net))
@@ -3258,12 +3276,12 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                 <>
                   <button
                     className="btn btn-primary"
-                    disabled={isFinalizing || overPool || divisionDeficit > 0}
+                    disabled={isFinalizing || overPool || divisionDeficit > 0 || divDuplicateTags.length > 0}
                     onClick={() => void handleCloseDivision(division)}
                   >
                     <Lock size={16} /> {isFinalizing ? `Closing ${division === 'M' ? "Men's" : "Women's"}...` : `Close ${division === 'M' ? "Men's" : "Women's"} Division`}
                   </button>
-                  {payoutProblem === 'over' && divisionDeficit <= 0 && (
+                  {payoutProblem === 'over' && divisionDeficit <= 0 && divDuplicateTags.length === 0 && (
                     <button
                       type="button"
                       className="btn"
@@ -3322,6 +3340,57 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
 
             return (
           <>
+          {isAdmin && !isDivisionClosed && !isWeek1Locked && divDuplicateTags.length > 0 && (
+            <div
+              className="panel panel-pad stack"
+              style={{
+                gap: 10,
+                marginBottom: 16,
+                borderColor: 'var(--danger)',
+                background: 'rgba(239, 68, 68, 0.1)',
+              }}
+            >
+              <div>
+                <div className="strong" style={{ fontSize: 14, color: 'var(--danger)' }}>
+                  Duplicate Tag In Detected — Fix Before Closing
+                </div>
+                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                  Multiple players share the same Tag In number tonight. Update the duplicate below so no tag gets assigned twice.
+                </div>
+              </div>
+              {divDuplicateTags.map(dup => (
+                <div key={dup.tag} className="stack" style={{ gap: 6 }}>
+                  <div className="strong" style={{ fontSize: 12 }}>Tag #{dup.tag} is on {dup.entries.length} players:</div>
+                  <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {dup.entries.map(ent => {
+                      const p = playerById.get(ent.player_id)
+                      const heldTag = tags.find(t => t.player_id === ent.player_id)?.tag_number ?? null
+                      return (
+                        <div key={ent.id} className="row" style={{ gap: 8, alignItems: 'center' }}>
+                          <span className="strong" style={{ fontSize: 13 }}>{p?.name ?? 'Player'}</span>
+                          <TagInCell
+                            entry={ent}
+                            name={p?.name ?? 'Player'}
+                            inTags={p?.in_tags === true}
+                            heldTag={heldTag}
+                            disabled={false}
+                            siblings={nightEntries}
+                            playerById={playerById}
+                            onCommit={tag => patchEntry(ent.id, { tag_in: tag })}
+                            onResolveConflict={(otherEntry, mode, desiredTag) => {
+                              const otherNext = mode === 'swap' ? ent.tag_in : null
+                              void patchEntry(otherEntry.id, { tag_in: otherNext })
+                              void patchEntry(ent.id, { tag_in: desiredTag })
+                            }}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           {result.bonuses.length > 0 && (
             <div
               className="panel panel-pad stack"
@@ -3602,7 +3671,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                 heldReserve={closeState.heldReserve[division]}
                 releasedReserve={closeState.released[division]}
                 previewText={closePreviews[divReopenKey] ?? null}
-                canClose={isAdmin && !isWeek1Locked && !isDivisionClosed && !overPool}
+                canClose={isAdmin && !isWeek1Locked && !isDivisionClosed && !overPool && divDuplicateTags.length === 0}
                 isClosing={isFinalizing}
                 canCorrect={isAdmin && !isWeek1Locked && isDivisionClosed && latestPostedCheck.latest}
                 onCloseDivision={isAdmin ? () => void handleCloseDivision(division) : undefined}

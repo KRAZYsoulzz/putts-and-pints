@@ -1,7 +1,7 @@
 // Run: npx tsx src/lib/putt-stations.test.ts
 import assert from 'node:assert/strict'
 import { DEFAULT_SETTINGS } from './settings'
-import { canConfirmCut, computeNineCommit, hasPerfectNineScore, highScoreWinnerIds, nonCutTagAssignments, rankFinal, redistributeTags, tonightBoard, totals } from './scoring'
+import { canConfirmCut, computeNineCommit, duplicateTagIns, hasPerfectNineScore, highScoreWinnerIds, nonCutTagAssignments, rankFinal, redistributeTags, tonightBoard, totals } from './scoring'
 import { bonusPayoutsByEntry, divisionResult } from './money'
 import { buildDivisionClosePreview, planSplitClose } from './closeout'
 import { buildTagSaleLedgerRow, diffTagDraft, findDuplicateTags, missingTagSaleAmount, swapDraftTags } from './tag-edit'
@@ -707,6 +707,16 @@ const fullMakes = (val: 0 | 1 | 2 = 2): StationMake[] =>
   assert.equal(diffs.length, 4)
   assert.equal(findDuplicateTags(moved).size, 0)
   assert.deepEqual([...findDuplicateTags({ p1: 2, p2: 2, p3: 3 })], [2])
+
+  const dupIn = duplicateTagIns([
+    makeEntry({ player_id: 'pa', tag_in: 14 }),
+    makeEntry({ player_id: 'pb', tag_in: 14 }),
+    makeEntry({ player_id: 'pc', tag_in: 7 }),
+    makeEntry({ player_id: 'pd', tag_in: null }),
+  ])
+  assert.equal(dupIn.length, 1)
+  assert.equal(dupIn[0].tag, 14)
+  assert.equal(dupIn[0].entries.length, 2)
 
   // Tag Fund auto-sale ledger helper & catch-up calculation
   const saleRow = buildTagSaleLedgerRow({ seasonId: 's1', playerId: 'p1', amount: 20, note: 'Tag buy-in — Alex' })

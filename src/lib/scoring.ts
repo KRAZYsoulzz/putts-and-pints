@@ -632,6 +632,25 @@ export function redistributeTags(ranked: Ranked[], inTags?: (playerId: string) =
   return new Map(holders.map((r, i) => [r.entry.id, tags[i]]))
 }
 
+/** Return any tag_in numbers held by 2+ opted-in players in the same division. */
+export function duplicateTagIns(
+  entries: Entry[],
+  inTags?: (playerId: string) => boolean,
+): { tag: number; entries: Entry[] }[] {
+  const opted = inTags ?? (() => true)
+  const byTag = new Map<number, Entry[]>()
+  for (const e of entries) {
+    if (e.tag_in == null || !opted(e.player_id)) continue
+    const list = byTag.get(e.tag_in)
+    if (list) list.push(e)
+    else byTag.set(e.tag_in, [e])
+  }
+  return [...byTag.entries()]
+    .filter(([, list]) => list.length > 1)
+    .sort((a, b) => a[0] - b[0])
+    .map(([tag, list]) => ({ tag, entries: list }))
+}
+
 /**
  * First event of a season: opted-in players who played get tag 1, 2, 3…
  * in the same order rankFinal already produced (score, then the tiebreak,
