@@ -900,6 +900,29 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
   gap: 8px;
 }
 
+/* Compact live scorecard rows when a card has 5+ players so everyone fits without scrolling */
+.stroke-pad-compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--r);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.stroke-pad-compact .station-pills {
+  gap: 5px;
+  width: 158px;
+  flex: none;
+}
+
+.stroke-pad-compact .stroke-pill {
+  padding: 4px 2px;
+  min-height: 38px;
+}
+
 .hole-pill.done {
   background: var(--teal-dim);
   border-color: rgba(31, 167, 154, 0.55);

@@ -77,6 +77,7 @@ export default function PuttNightCardScorer({
   if (!card) return null
 
   const cardEntries = entriesForCard(card, entries, round)
+  const isCompactCard = cardEntries.length > 4
   const unlocked = isCardUnlocked(event.id, card.id)
   const totalStations = round === '18' ? 18 : 9
   const safeStationIdx = Math.min(totalStations - 1, Math.max(0, activeStation))
@@ -202,7 +203,7 @@ export default function PuttNightCardScorer({
           </button>
         </form>
       ) : (
-        <div className="stack" style={{ gap: 14 }}>
+        <div className="stack" style={{ gap: isCompactCard ? 8 : 14 }}>
           {cards.length > 1 && (
             <div className="row" style={{ gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
               {cards.map(c => {
@@ -228,11 +229,12 @@ export default function PuttNightCardScorer({
               position: 'sticky',
               top: 0,
               zIndex: 4,
-              padding: '10px 12px',
+              padding: isCompactCard ? '6px 10px' : '10px 12px',
               borderRadius: 'var(--r)',
               background: 'var(--surface-2)',
               border: '1px solid var(--line-strong)',
               boxShadow: '0 6px 18px rgba(0, 0, 0, 0.35)',
+              gap: isCompactCard ? 4 : undefined,
             }}
             className="stack"
           >
@@ -246,10 +248,10 @@ export default function PuttNightCardScorer({
                 <ChevronLeft size={16} /> S{prevIdx + 1}
               </button>
               <div style={{ textAlign: 'center', minWidth: 0 }}>
-                <div className="display" style={{ fontSize: 24, lineHeight: 1.05 }}>
+                <div className="display" style={{ fontSize: isCompactCard ? 19 : 24, lineHeight: 1.05 }}>
                   {meta.label}
                 </div>
-                <div className="muted num" style={{ fontSize: 12, marginTop: 3 }}>
+                <div className="muted num" style={{ fontSize: isCompactCard ? 11 : 12, marginTop: 2 }}>
                   <strong>{meta.pointsPerPutt} {meta.pointsPerPutt === 1 ? 'pt' : 'pts'} per putt</strong> · max {meta.maxPoints} pts
                 </div>
               </div>
@@ -263,8 +265,8 @@ export default function PuttNightCardScorer({
               </button>
             </div>
 
-            <div className="row" style={{ justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span className={`chip ${roundKey === 'back' ? 'chip-teal' : 'chip-orange'}`}>
+            <div className="row" style={{ justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span className={`chip ${roundKey === 'back' ? 'chip-teal' : 'chip-orange'}`} style={isCompactCard ? { fontSize: 10, padding: '1px 7px' } : undefined}>
                 {halfLabel} · Station {safeStationIdx + 1} of {totalStations}
               </span>
               {isAdmin && (
@@ -276,7 +278,7 @@ export default function PuttNightCardScorer({
           </div>
 
           {/* Per-Player Station Tap Pads with Live Running Total */}
-          <div className="stack" style={{ gap: 10 }}>
+          <div className="stack" style={{ gap: isCompactCard ? 5 : 10 }}>
             {cardEntries.length === 0 ? (
               <div className="muted" style={{ textAlign: 'center', padding: '18px 0' }}>
                 No players assigned to this card yet.
@@ -295,6 +297,71 @@ export default function PuttNightCardScorer({
                 const finalPts = ent.score_final ?? t.f
                 const runningNight =
                   t.t18 != null ? t.t18 + (finalPts ?? 0) : finalPts
+
+                if (isCompactCard) {
+                  return (
+                    <div key={ent.id} className="stroke-pad-compact">
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          className="strong"
+                          style={{
+                            fontSize: 13.5,
+                            lineHeight: 1.15,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title={name}
+                        >
+                          {name}
+                        </div>
+                        <div className="num" style={{ fontSize: 11, marginTop: 2, whiteSpace: 'nowrap' }}>
+                          {round === '18' ? (
+                            <>
+                              <strong style={{ color: 'var(--orange)' }}>
+                                {running18 != null ? `${running18} pts` : '--'}
+                              </strong>
+                              <span className="muted" style={{ marginLeft: 5 }}>
+                                F9 {fVal ?? '--'} · B9 {bVal ?? '--'}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <strong style={{ color: 'var(--orange)' }}>
+                                {runningNight != null ? `${runningNight} pts` : '--'}
+                              </strong>
+                              <span className="muted" style={{ marginLeft: 5 }}>
+                                18h {t.t18 ?? '--'} + F9 {finalPts ?? '--'}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="station-pills">
+                        {([0, 1, 2] as const).map(makes => {
+                          const selected = currentMake === makes
+                          const ptsEarned = makes * meta.pointsPerPutt
+                          return (
+                            <button
+                              key={makes}
+                              type="button"
+                              disabled={isLocked}
+                              className={`stroke-pill ${selected ? 'on' : ''}`}
+                              title={selected ? 'Tap again to clear station' : undefined}
+                              onClick={() => void handleTapMake(ent, selected ? null : makes)}
+                            >
+                              <span className="num strong" style={{ fontSize: 15, lineHeight: 1 }}>{makes}</span>
+                              <span style={{ fontSize: 9.5, opacity: 0.9, lineHeight: 1.1 }}>
+                                {ptsEarned === 0 ? '0' : `+${ptsEarned}`}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )
+                }
 
                 return (
                   <div key={ent.id} className="stroke-pad">
