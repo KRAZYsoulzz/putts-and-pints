@@ -1719,6 +1719,14 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     previewPot ? result.potAfterEntries : curBalances.perfect_round,
     nightPosted,
   )
+  const previewBackupOverflow = cents(
+    result.ledger
+      .filter(r => r.fund === 'backup' && r.amount > 0)
+      .reduce((sum, r) => sum + Number(r.amount), 0),
+  )
+  const backupShown = previewPot
+    ? cents(curBalances.backup + previewBackupOverflow)
+    : curBalances.backup
   const recordedPayout = (fund: Fund) => cents(ledger
     .filter(r => r.event_id === event.id && r.fund === fund && r.kind === 'bonus_payout' && r.division === division)
     .reduce((sum, r) => sum + Math.abs(Number(r.amount)), 0))
@@ -1987,8 +1995,8 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
             label="Perfect Round Pot"
             value={money(perfectRoundShown)}
             sub={previewPot
-              ? `After tonight’s $2 per entry · Backup ${money(curBalances.backup)} · cap $${settings.perfectRoundCap}`
-              : `Backup Pot: ${money(curBalances.backup)} (Cap $${settings.perfectRoundCap})`}
+              ? `After tonight’s $2 per entry · Backup ${money(backupShown)} · cap $${settings.perfectRoundCap}`
+              : `Backup Pot: ${money(backupShown)} (Cap $${settings.perfectRoundCap})`}
           />
         )}
         {(!isPublicLeaderboard || settings.potsVisibility?.high_score !== false) && (
