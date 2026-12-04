@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { effectiveIsAdmin, isProjectorMode, useAutoScroll } from '../lib/projector'
 import {
@@ -124,6 +124,9 @@ function LeaderboardDivisionColumn({
   eventStatus?: EventStatus
 }) {
   const scrollRef = useAutoScroll<HTMLDivElement>(isProjector)
+  const showFinalCols =
+    eventStatus === 'final9' || eventStatus === 'results' || eventStatus === 'complete'
+  const colCount = showFinalCols ? 8 : 6
 
   const renderRow = (row: typeof board.completed[number]) => {
     const ent = entryMap.get(row.id)
@@ -148,9 +151,13 @@ function LeaderboardDivisionColumn({
         <td className={`c num col-thru${thru === '—' || thru === 'Cut' ? ' faint' : thru === 'F' ? ' strong' : ''}`}>{thru}</td>
         <td className="c col-score">{row.front != null ? row.front : '—'}</td>
         <td className="c col-score">{row.back != null ? row.back : '—'}</td>
-        <td className="c bl strong col-score">{row.t18 != null ? row.t18 : '—'}</td>
-        <td className="c bl col-score">{row.finalNine != null ? row.finalNine : '—'}</td>
-        <td className="c bl big col-score">{row.night != null ? row.night : '—'}</td>
+        <td className={`c bl col-score ${showFinalCols ? 'strong' : 'big'}`}>{row.t18 != null ? row.t18 : '—'}</td>
+        {showFinalCols && (
+          <>
+            <td className="c bl col-score">{row.finalNine != null ? row.finalNine : '—'}</td>
+            <td className="c bl big col-score">{row.night != null ? row.night : '—'}</td>
+          </>
+        )}
       </tr>
     )
   }
@@ -178,14 +185,18 @@ function LeaderboardDivisionColumn({
                 <th className="c col-score" title="Front 9">F9</th>
                 <th className="c col-score" title="Back 9">B9</th>
                 <th className="c bl col-score" title="18-Hole Total">18</th>
-                <th className="c bl col-score" title="Final 9">Fin 9</th>
-                <th className="c bl col-score" title="Night Total">Tot</th>
+                {showFinalCols && (
+                  <>
+                    <th className="c bl col-score" title="Final 9">Fin 9</th>
+                    <th className="c bl col-score" title="Night Total">Tot</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
               {allEmpty ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '24px 0' }} className="muted">
+                  <td colSpan={colCount} style={{ textAlign: 'center', padding: '24px 0' }} className="muted">
                     No players checked into this division yet.
                   </td>
                 </tr>
@@ -197,7 +208,7 @@ function LeaderboardDivisionColumn({
                       {row.id === board.cutAfterId && (
                         <tr className="cut-line">
                           <td
-                            colSpan={8}
+                            colSpan={colCount}
                             style={{
                               textAlign: 'center',
                               background: 'var(--surface-2)',
@@ -3147,7 +3158,17 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
               </div>
             </div>
           )}
-          <div className="leaderboard-grid">
+          <div
+            className="leaderboard-grid"
+            style={
+              isProjector
+                ? ({
+                    '--men-fr': `${Math.max(4, counts.M + 2)}fr`,
+                    '--women-fr': `${Math.max(3, Math.min(counts.W + 2, 8))}fr`,
+                  } as CSSProperties)
+                : undefined
+            }
+          >
             {DIVS.map(d => {
               const dEntries = entries.filter(e => e.event_id === event.id && e.division === d)
               const savedCut = d === 'M' ? event.final_cut_men : event.final_cut_women
