@@ -77,9 +77,11 @@ export default function Standings() {
       <PageHead
         eyebrow={season ? `${season.name} · Official Season Standings` : 'Official Standings'}
         title="Season Standings"
-      >
+      />
+
+      <div className="sticky-division-bar">
         <DivisionSeg value={division} onChange={setDivision} />
-      </PageHead>
+      </div>
 
       {/* Season Stats Banner */}
       <div className="stats section">

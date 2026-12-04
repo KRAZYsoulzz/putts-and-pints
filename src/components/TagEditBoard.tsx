@@ -320,11 +320,22 @@ export default function TagEditBoard({
                     inputMode="numeric"
                     aria-label={`Tag number for ${p.name}`}
                     className="input num"
-                    placeholder="#"
+                    placeholder="Out"
                     style={{ width: 62, height: 30, textAlign: 'center', padding: '0 6px' }}
                     value={curTag ?? ''}
                     onChange={e => handleManualTag(p.id, e.target.value)}
                   />
+                  {curTag != null && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ height: 30, fontSize: 11, padding: '0 8px' }}
+                      onClick={() => setCurrentDraft(prev => ({ ...prev, [p.id]: null }))}
+                      title={`Take tag #${curTag} out of play (lost / unassigned)`}
+                    >
+                      Out
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`btn btn-sm ${isSelected ? 'btn-primary' : 'btn-ghost'}`}

@@ -150,15 +150,16 @@ export default function Pots() {
   return (
     <div className="pots-page">
       <PageHead eyebrow="Ledger & Financials" title="Pot Balances & Funds">
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <DivisionSeg value={division} onChange={setDivision} />
-          {isAdmin && (
-            <button className="btn btn-primary" onClick={() => setAdjustModal(true)}>
-              <PlusCircle size={16} /> Adjust / Transfer Pot
-            </button>
-          )}
-        </div>
+        {isAdmin && (
+          <button className="btn btn-primary" onClick={() => setAdjustModal(true)}>
+            <PlusCircle size={16} /> Adjust / Transfer Pot
+          </button>
+        )}
       </PageHead>
+
+      <div className="sticky-division-bar">
+        <DivisionSeg value={division} onChange={setDivision} />
+      </div>
 
       {/* Pots Grid */}
       <div className="grid-cols section">

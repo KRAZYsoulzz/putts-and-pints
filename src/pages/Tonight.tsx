@@ -1858,9 +1858,6 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
         title={eventLabel}
       >
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          {!isProjector && (
-            <DivisionSeg value={division} onChange={d => { setBarError(''); setDivision(d) }} counts={counts} />
-          )}
           {!isProjector && !isWeek1Locked && (event.status === 'scoring' || event.status === 'final9') && activeCardsForRound.length > 0 && activeRoundForEvent && (
             <button
               type="button"
@@ -1906,6 +1903,12 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
           )}
         </div>
       </PageHead>
+
+      {!isProjector && (
+        <div className="sticky-division-bar">
+          <DivisionSeg value={division} onChange={d => { setBarError(''); setDivision(d) }} counts={counts} />
+        </div>
+      )}
 
       <div className="stats section">
         <Stat
@@ -4089,44 +4092,42 @@ function TagInCell({ entry, name, siblings, playerById, inTags, heldTag, disable
             if (parsed.value !== entry.tag_in) onCommit(parsed.value)
           }}
         />
-        {heldTag != null && (
-          entry.tag_in != null ? (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ padding: '0 6px', height: 24, fontSize: 11 }}
-              title={`Forgot tag #${heldTag} tonight — take tag out of play`}
-              onClick={() => { setDraft(null); setError(null); setConflict(null); onCommit(null) }}
-            >
-              Forgot
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ padding: '0 6px', height: 24, fontSize: 11 }}
-              title={`Put tag #${heldTag} back in play tonight`}
-              onClick={() => {
-                if (tagTakenTonight(heldTag, siblings, entry.id, entry.division)) {
-                  const other = findConflict(heldTag)
-                  if (other) {
-                    setConflict({ tag: heldTag, other })
-                    setError(null)
-                  } else {
-                    setError(`Tag #${heldTag} is already used in this division.`)
-                  }
-                  return
+        {entry.tag_in != null ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            style={{ padding: '0 6px', height: 24, fontSize: 11 }}
+            title={`Take tag #${entry.tag_in} out of play tonight (forgot / lost)`}
+            onClick={() => { setDraft(null); setError(null); setConflict(null); onCommit(null) }}
+          >
+            Out
+          </button>
+        ) : heldTag != null ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            style={{ padding: '0 6px', height: 24, fontSize: 11 }}
+            title={`Put tag #${heldTag} back in play tonight`}
+            onClick={() => {
+              if (tagTakenTonight(heldTag, siblings, entry.id, entry.division)) {
+                const other = findConflict(heldTag)
+                if (other) {
+                  setConflict({ tag: heldTag, other })
+                  setError(null)
+                } else {
+                  setError(`Tag #${heldTag} is already used in this division.`)
                 }
-                setDraft(null)
-                setError(null)
-                setConflict(null)
-                onCommit(heldTag)
-              }}
-            >
-              +#{heldTag}
-            </button>
-          )
-        )}
+                return
+              }
+              setDraft(null)
+              setError(null)
+              setConflict(null)
+              onCommit(heldTag)
+            }}
+          >
+            +#{heldTag}
+          </button>
+        ) : null}
       </div>
       {conflict && (
         <div className="stack" style={{ gap: 4, marginTop: 4, alignItems: 'center' }}>

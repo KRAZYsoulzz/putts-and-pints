@@ -420,6 +420,22 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
   white-space: nowrap;
 }
 
+.sticky-division-bar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  margin-bottom: 14px;
+  background: rgba(11, 18, 32, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+
 /* ==========================================================================
    Responsive — tablet / phone
    ========================================================================== */
@@ -453,6 +469,7 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
   .tabbar a.active svg { color: var(--orange); }
   .page-head { padding-bottom: 14px; margin-bottom: 16px; }
   .page-title { font-size: 30px; }
+  .sticky-division-bar { top: 56px; }
   .stat { border-right: 0; border-bottom: 1px solid var(--line); }
   .stat-value { font-size: 28px; }
   .table th {
