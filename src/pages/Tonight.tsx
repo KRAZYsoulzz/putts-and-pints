@@ -1868,9 +1868,10 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
 
   const stickyScorerTarget = (() => {
     if (isProjector || isWeek1Locked) return null
-    if (event.status !== 'scoring' && event.status !== 'final9') return null
+    const canScoreInResults = isAdmin && event.status === 'results' && !isDivisionClosed && allFinal9Cards.length > 0
+    if (event.status !== 'scoring' && event.status !== 'final9' && !canScoreInResults) return null
     const allLiveTargets: Array<{ card: PPCard; round: PuttCardRound }> = [
-      ...(event.status === 'final9'
+      ...(event.status === 'final9' || canScoreInResults
         ? allFinal9Cards.map(card => ({ card, round: 'final' as const }))
         : publicScorerCards),
     ]
