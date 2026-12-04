@@ -330,6 +330,11 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
   const [scoreViewMode, setScoreViewMode] = useState<'list' | 'card'>(loadScoreViewMode)
   const [checkinViewMode, setCheckinViewMode] = useState<'list' | 'card'>(loadCheckinViewMode)
   const [scorerModal, setScorerModal] = useState<{ eventId: string; round: PuttCardRound; cardId: string } | null>(null)
+  const [lastScorer, setLastScorer] = useState<{ eventId: string; round: PuttCardRound; cardId: string } | null>(null)
+
+  useEffect(() => {
+    if (scorerModal) setLastScorer(scorerModal)
+  }, [scorerModal])
 
   useEffect(() => {
     if (!event) {
@@ -1861,6 +1866,33 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
       : all18Cards
     : []
 
+  const stickyScorerTarget = (() => {
+    if (isProjector || isWeek1Locked) return null
+    if (event.status !== 'scoring' && event.status !== 'final9') return null
+    const allLiveTargets: Array<{ card: PPCard; round: PuttCardRound }> = [
+      ...(event.status === 'final9'
+        ? allFinal9Cards.map(card => ({ card, round: 'final' as const }))
+        : publicScorerCards),
+    ]
+    if (allLiveTargets.length === 0) return null
+    if (lastScorer && lastScorer.eventId === event.id) {
+      const match = allLiveTargets.find(
+        t => t.card.id === lastScorer.cardId && t.round === lastScorer.round,
+      )
+      if (match) return { ...match, isMine: true }
+    }
+    if (!isAdmin) {
+      const unlocked = allLiveTargets.find(t => isEventCardUnlocked(event.id, t.card.id))
+      if (unlocked) return { ...unlocked, isMine: true }
+    }
+    if (activeRoundForEvent && activeCardsForRound.length > 0) {
+      const fallbackId = defaultScorerCardId(activeCardsForRound)
+      const fallbackCard = activeCardsForRound.find(c => c.id === fallbackId) ?? activeCardsForRound[0]
+      if (fallbackCard) return { card: fallbackCard, round: activeRoundForEvent, isMine: false }
+    }
+    return { ...allLiveTargets[0], isMine: false }
+  })()
+
   return (
     <div className={`tonight-page${isPublicLeaderboard ? ' public-view' : ''}${isProjector ? ' projector-page' : ''}`}>
       {specialBanner}
@@ -1869,19 +1901,6 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
         title={eventLabel}
       >
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          {!isProjector && !isWeek1Locked && (event.status === 'scoring' || event.status === 'final9') && activeCardsForRound.length > 0 && activeRoundForEvent && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setScorerModal({
-                eventId: event.id,
-                round: activeRoundForEvent,
-                cardId: defaultScorerCardId(activeCardsForRound),
-              })}
-            >
-              <KeyRound size={14} /> Score a Card (PIN)
-            </button>
-          )}
           {viewingOther && !isProjector && (
             <button className="btn btn-ghost btn-sm" onClick={() => openEvent(null)}>Back to tonight</button>
           )}
@@ -1918,6 +1937,27 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
       {!isProjector && (
         <div className="sticky-division-bar">
           <DivisionSeg value={division} onChange={d => { setBarError(''); setDivision(d) }} counts={counts} />
+          {stickyScorerTarget && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setScorerModal({
+                eventId: event.id,
+                round: stickyScorerTarget.round,
+                cardId: stickyScorerTarget.card.id,
+              })}
+            >
+              {stickyScorerTarget.isMine ? (
+                <>
+                  <Unlock size={14} /> My Scorecard · {stickyScorerTarget.card.name}
+                </>
+              ) : (
+                <>
+                  <KeyRound size={14} /> Score a Card (PIN)
+                </>
+              )}
+            </button>
+          )}
         </div>
       )}
 
