@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { DEFAULT_SETTINGS } from './settings'
 import { canConfirmCut, computeNineCommit, hasPerfectNineScore, highScoreWinnerIds, nonCutTagAssignments, rankFinal, redistributeTags, tonightBoard, totals } from './scoring'
-import { bonusPayoutsByEntry } from './money'
+import { bonusPayoutsByEntry, divisionResult } from './money'
 import { buildDivisionClosePreview, planSplitClose } from './closeout'
 import { buildTagSaleLedgerRow, diffTagDraft, findDuplicateTags, missingTagSaleAmount, swapDraftTags } from './tag-edit'
 import {
@@ -715,6 +715,153 @@ const fullMakes = (val: 0 | 1 | 2 = 2): StationMake[] =>
   assert.equal(saleRow.amount, 20)
   const gap = missingTagSaleAmount(34, 20, [{ fund: 'tag_fund', kind: 'tag_sale', amount: 520 }])
   assert.deepEqual(gap, { expected: 680, logged: 520, missing: 160, missingCount: 8 })
+}
+
+// ---------------------------------------------------------------------------
+// 15. Fixed $10 bonuses funded from Backup Pot first, then Perfect Round Pot
+// ---------------------------------------------------------------------------
+{
+  // Week 3 Men's exact scenario: 14 players, $70 bar, $250 PR at cap, $0 Backup,
+  // legacy $20 on perfect5 (must NOT inflate payout), 2 P5 winners splitting $10 ($5 ea).
+  const menStartBal = {
+    purse: 0,
+    perfect_round: 250,
+    backup: 0,
+    perfect5: 20,
+    perfect4: 20,
+    high_score: 0,
+    tag_fund: 0,
+  }
+  const womenStartBal = {
+    purse: 0,
+    perfect_round: 65,
+    backup: 0,
+    perfect5: 0,
+    perfect4: 0,
+    high_score: 0,
+    tag_fund: 0,
+  }
+
+  const menDivEntries = Array.from({ length: 14 }, (_, i) =>
+    makeEntry({
+      id: `w3m-${i + 1}`,
+      player_id: `pm-${i + 1}`,
+      division: 'M',
+      score_18: 80 - i,
+      made_final: i < 5,
+      score_final: i < 5 ? 20 - i : null,
+      awards: i === 0 || i === 4 ? ['perfect5'] : [],
+    }),
+  )
+  const resM = divisionResult({
+    division: 'M',
+    entries: menDivEntries,
+    payoutPlaces: [80, 55, 30, 15],
+    settings: DEFAULT_SETTINGS,
+    balances: menStartBal,
+    barMatch: 70,
+    priorRecord: 105,
+    openingNight: false,
+    bonusesFromPot: true,
+  })
+  assert.equal(resM.bonuses.length, 1)
+  assert.equal(resM.bonuses[0].type, 'perfect5')
+  assert.deepEqual(resM.bonuses[0].amounts, [5, 5], 'splits fixed $10 evenly ($5 each), ignoring legacy carryover')
+  const backupDeltaRes = resM.ledger
+    .filter(r => r.fund === 'backup')
+    .reduce((sum, r) => sum + r.amount, 0)
+  const prDeltaRes = resM.ledger
+    .filter(r => r.fund === 'perfect_round')
+    .reduce((sum, r) => sum + r.amount, 0)
+  assert.equal(backupDeltaRes, 20, '+$28 overflow + $2 remainder - $10 P5 bonus = +$20 Backup')
+  assert.equal(prDeltaRes, 0, 'Perfect Round stays untouched at $250 cap')
+
+  const closeEntries = [
+    ...menDivEntries.map((e, i) => ({
+      id: e.id,
+      player_id: e.player_id,
+      division: 'M' as const,
+      created_at: `2026-12-03T19:${String(i).padStart(2, '0')}:00Z`,
+      awards: e.awards,
+      place: i + 1,
+    })),
+    {
+      id: 'w3w-1',
+      player_id: 'pw-1',
+      division: 'W' as const,
+      created_at: '2026-12-03T19:20:00Z',
+      awards: ['high_score'],
+      place: 1,
+    },
+    {
+      id: 'w3w-2',
+      player_id: 'pw-2',
+      division: 'W' as const,
+      created_at: '2026-12-03T19:21:00Z',
+      awards: [],
+      place: 2,
+    },
+    {
+      id: 'w3w-3',
+      player_id: 'pw-3',
+      division: 'W' as const,
+      created_at: '2026-12-03T19:22:00Z',
+      awards: [],
+      place: 3,
+    },
+  ]
+
+  const plan = planSplitClose({
+    settings: DEFAULT_SETTINGS,
+    entries: closeEntries,
+    balances: { M: menStartBal, W: womenStartBal },
+    bar: { M: 70, W: 0 },
+    openingNight: false,
+    payouts: { M: [80, 55, 30, 15], W: [20] },
+    firstDivision: 'M',
+    fixedBonusesFromBackupFirst: true,
+  })
+  assert.equal(plan.ok, true, 'split close with fixed bonuses from Backup -> PR is solvent')
+  if (plan.ok) {
+    assert.equal(plan.placePool.M, 182, 'Men place pool stays full $182 (no bonus deduction)')
+    assert.equal(plan.placePool.W, 24, 'Women place pool stays full $24 (no bonus deduction)')
+    assert.deepEqual(plan.heldReserve.M, { perfect4: 0, perfect5: 0 }, 'no shared reserve held')
+
+    const mBackupNet = plan.firstLegs
+      .filter(l => l.division === 'M' && l.fund === 'backup')
+      .reduce((s, l) => s + l.amount, 0)
+    const mPrNet = plan.firstLegs
+      .filter(l => l.division === 'M' && l.fund === 'perfect_round')
+      .reduce((s, l) => s + l.amount, 0)
+    const mP5Payouts = plan.firstLegs
+      .filter(l => l.division === 'M' && l.fund === 'perfect5' && l.kind === 'bonus_payout')
+      .map(l => l.amount)
+    assert.equal(mBackupNet, 20, 'Men Backup nets +$20 ($28 + $2 - $10)')
+    assert.equal(mPrNet, 0, 'Men PR stays at $250')
+    assert.deepEqual(mP5Payouts, [-5, -5], 'Men P5 pays $5 each')
+
+    // Women has $0 Backup so $10 High Score falls back to Perfect Round pot
+    const wPrNet = plan.secondLegs
+      .filter(l => l.division === 'W' && l.fund === 'perfect_round')
+      .reduce((s, l) => s + l.amount, 0)
+    const wHsPull = plan.secondLegs.find(
+      l => l.division === 'W' && l.fund === 'perfect_round' && l.kind === 'transfer' && l.amount === -10,
+    )
+    assert.ok(wHsPull, 'Women High Score $10 pulls from Perfect Round when Backup is empty')
+    assert.equal(wPrNet, 0, 'Women PR: +$6 entries + $4 remainder - $10 High Score = $0 net')
+
+    const previewM = buildDivisionClosePreview({
+      division: 'M',
+      isSecondClose: false,
+      legs: plan.firstLegs,
+      heldReserve: plan.heldReserve.M,
+      releasedReserve: 0,
+      fixedBonusesFromBackupFirst: true,
+    })
+    assert.match(previewM.text, /Perfect 5 bonus payout: \$10/)
+    assert.match(previewM.text, /Fixed bonuses funded from: Backup pot -\$10/)
+    assert.doesNotMatch(previewM.text, /Shared P4\/P5/)
+  }
 }
 
 console.log('Putt Night station scoring tests passed ✔')

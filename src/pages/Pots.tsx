@@ -31,8 +31,6 @@ export default function Pots() {
   const menBalances = useMemo(() => balances(ledger, 'M'), [ledger])
   const womenBalances = useMemo(() => balances(ledger, 'W'), [ledger])
   const curBalances = division === 'M' ? menBalances : womenBalances
-  const sharedPerfect5 = useMemo(() => sharedPotBalance(ledger, 'perfect5'), [ledger])
-  const sharedPerfect4 = useMemo(() => sharedPotBalance(ledger, 'perfect4'), [ledger])
   const sharedTagFund = useMemo(() => sharedPotBalance(ledger, 'tag_fund'), [ledger])
   const inTagsCount = players.filter(p => p.in_tags).length
   const tagSaleGap = useMemo(
@@ -226,16 +224,16 @@ export default function Pots() {
               {money(curBalances.backup)}
             </div>
             <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-              Overflow dollars beyond the ${settings.perfectRoundCap} Perfect Round cap.
+              Overflow beyond the ${settings.perfectRoundCap} Perfect Round cap. Funds fixed nightly bonuses first before Perfect Round Pot.
             </p>
           </div>
         )}
 
-        {/* Perfect 5 Pot Card (Shared across both divisions) */}
-        {isPotVisible('perfect5') && (
+        {/* Fixed Nightly Bonuses Card */}
+        {(isPotVisible('perfect5') || isPotVisible('perfect4')) && (
           <div className="panel panel-pad stack">
             <div className="eyebrow" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Perfect 5 Pot · Shared (Men's &amp; Women's)</span>
+              <span>Fixed Nightly Bonuses</span>
               {isAdmin && (
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   {!isPublicVisible('perfect5') && (
@@ -251,40 +249,22 @@ export default function Pots() {
                 </div>
               )}
             </div>
-            <div className="display" style={{ fontSize: 38 }}>
-              {money(sharedPerfect5)}
+            <div className="stack" style={{ gap: 6, marginTop: 2 }}>
+              <div className="kv" style={{ padding: '4px 0' }}>
+                <dt>Perfect 5</dt>
+                <dd className="strong" style={{ color: 'var(--orange)' }}>{money(settings.bonus.perfect5)} fixed</dd>
+              </div>
+              <div className="kv" style={{ padding: '4px 0' }}>
+                <dt>Perfect 4</dt>
+                <dd className="strong" style={{ color: 'var(--orange)' }}>{money(settings.bonus.perfect4)} fixed</dd>
+              </div>
+              <div className="kv" style={{ padding: '4px 0', borderBottom: 0 }}>
+                <dt>High Score</dt>
+                <dd className="strong" style={{ color: 'var(--orange)' }}>{money(settings.bonus.highScore)} fixed</dd>
+              </div>
             </div>
             <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-              One shared pot for both divisions. A win adds {money(settings.bonus.perfect5)} once, split across everyone who hits it.
-            </p>
-          </div>
-        )}
-
-        {/* Perfect 4 Pot Card (Shared across both divisions) */}
-        {isPotVisible('perfect4') && (
-          <div className="panel panel-pad stack">
-            <div className="eyebrow" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Perfect 4 Pot · Shared (Men's &amp; Women's)</span>
-              {isAdmin && (
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  {!isPublicVisible('perfect4') && (
-                    <span className="chip chip-tag" style={{ fontSize: 11 }}>Hidden from public</span>
-                  )}
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    style={{ padding: '2px 6px', fontSize: 11 }}
-                    onClick={() => togglePotVisibility('perfect4')}
-                  >
-                    {isPublicVisible('perfect4') ? 'Hide' : 'Show'}
-                  </button>
-                </div>
-              )}
-            </div>
-            <div className="display" style={{ fontSize: 38 }}>
-              {money(sharedPerfect4)}
-            </div>
-            <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-              One shared pot for both divisions. A win adds {money(settings.bonus.perfect4)} once, split across everyone who hits it.
+              No carryover pots — split evenly if multiple players hit. Pulled from Backup Pot first, then Perfect Round Pot.
             </p>
           </div>
         )}

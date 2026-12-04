@@ -455,6 +455,11 @@ interface ResultInput {
   tagPlan?: 'opening' | 'redistribute'
   /** Bought a tag this season. When omitted, every carried tag stays eligible. */
   inTags?: (playerId: string) => boolean
+  /**
+   * When true, Perfect 5 / Perfect 4 / High Score are fixed flat bonuses (no carryover pots)
+   * funded from Backup pot first, then Perfect Round pot (leaving the place purse untouched).
+   */
+  bonusesFromPot?: boolean
 }
 
 export function divisionResult(i: ResultInput): DivisionResult {
@@ -478,12 +483,9 @@ export function divisionResult(i: ResultInput): DivisionResult {
   row('backup', 'overflow', contribution - toPot, 'Over the cap')
   const potAfterEntries = cents(i.balances.perfect_round + toPot)
   let perfectRoundBalance = potAfterEntries
+  let backupBalance = cents(i.balances.backup + (contribution - toPot))
 
-  // Bonuses: awarded by hand (right-click). Perfect Round is this division's pot.
-  // Perfect 5 and Perfect 4 are one pot each for the event: both divisions' carryover
-  // plus one flat bonus, split across everyone who hit it. High Score stays a flat
-  // per-division bonus, except the season's first event, which only sets the record.
-  // Fund the pot first so the payout does not drive it negative.
+  // Bonuses: awarded by hand (right-click) or auto-detected.
   const bonuses: BonusWin[] = []
   const openingNight = i.openingNight ?? i.priorRecord == null
   const nights = eventNights(division, entries, i.balances, i.cohort)
@@ -493,69 +495,127 @@ export function divisionResult(i: ResultInput): DivisionResult {
     perfect4: s.bonus.perfect4,
     high_score: openingNight ? 0 : s.bonus.highScore,
   }
-  for (const type of AWARDS) {
-    if (type === 'perfect5' || type === 'perfect4') {
-      const plan = sharedAwardPlan(nights, type, s)
-      if (!plan.winners.length) continue
-      const mine = plan.shares.filter(share => share.division === division)
-      if (mine.length) {
-        const shares = mine.map(share => share.amount)
-        bonuses.push({
-          type,
-          entryIds: mine.map(share => share.entry.id),
-          each: shares[0],
-          amounts: shares,
-          ...(plan.winners.length !== mine.length ? { splitAmong: plan.winners.length } : {}),
-        })
-      }
-      // The purse pays only this division's cents of the flat bonus. Carryover is already
-      // in the pot funds. The pot transfer makes this division's balance end at zero
-      // once anyone in the event has won, including when its carryover is paid to the
-      // other division.
-      const flatCharge = plan.purseCharge[division]
-      const payoutSum = cents(mine.reduce((sum, share) => sum + share.amount, 0))
-      const potTransfer = cents(payoutSum - i.balances[type])
-      if (flatCharge) row('purse', 'transfer', -flatCharge, `${AWARD_LABEL[type]} funded from the payout pool`)
-      if (potTransfer) {
-        const sameAsPurse = cents(potTransfer - flatCharge) === 0
-        row(type, 'transfer', potTransfer, sameAsPurse ? 'Funded from the payout pool' : `Shared ${AWARD_LABEL[type]} pot`)
-      }
-      for (const share of mine) row(type, 'bonus_payout', -share.amount, AWARD_LABEL[type], share.entry.player_id)
-      continue
-    }
-    const winners = entries.filter(e => e.awards?.includes(type))
-    if (!winners.length) continue
-    const flat = type === 'perfect_round' ? 0 : amounts[type]
-    const pot = amounts[type]
-    const shares = splitEvenly(pot, winners.length)
-    bonuses.push({ type, entryIds: winners.map(w => w.id), each: shares[0], amounts: shares })
-    if (type !== 'perfect_round') {
-      row('purse', 'transfer', -flat, `${AWARD_LABEL[type]} funded from the payout pool`)
-      row(type, 'transfer', flat, 'Funded from the payout pool')
-    }
-    winners.forEach((w, k) => row(type, 'bonus_payout', -shares[k], AWARD_LABEL[type], w.player_id))
-    if (type === 'perfect_round') {
-      const roll = Math.min(i.balances.backup + (contribution - toPot), s.perfectRoundCap)
+
+  let remainderSplit = { pot: 0, backup: 0 }
+  const payouts = distributePlaceChecks(ranked, i.payoutPlaces)
+  const allocated = cents([...payouts.values()].reduce((sum, pay) => sum + (pay || 0), 0))
+
+  if (i.bonusesFromPot) {
+    // 1. Perfect Round winner (if any) takes the PR pot and rolls Backup into PR
+    const prWinners = entries.filter(e => e.awards?.includes('perfect_round'))
+    if (prWinners.length > 0) {
+      const shares = splitEvenly(potAfterEntries, prWinners.length)
+      bonuses.push({ type: 'perfect_round', entryIds: prWinners.map(w => w.id), each: shares[0], amounts: shares })
+      prWinners.forEach((w, k) => row('perfect_round', 'bonus_payout', -shares[k], AWARD_LABEL.perfect_round, w.player_id))
+      const roll = Math.min(backupBalance, s.perfectRoundCap)
       perfectRoundBalance = cents(roll)
+      backupBalance = cents(backupBalance - roll)
       row('backup', 'rollover', -roll, 'Backup becomes the Perfect Round pot')
       row('perfect_round', 'rollover', roll, 'From backup pot')
     }
-  }
 
-  const payouts = distributePlaceChecks(ranked, i.payoutPlaces)
-  const allocated = cents([...payouts.values()].reduce((sum, pay) => sum + (pay || 0), 0))
-  const bonusOut = cents(ledger
-    .filter(r => r.fund === 'purse' && r.kind === 'transfer')
-    .reduce((sum, r) => sum - r.amount, 0))
-  const pool = cents(entries.length * entryShare + (i.barMatch ?? 0) - bonusOut)
-  const remainder = Math.max(0, Math.min(placeRemainder(pool), cents(pool - allocated)))
-  const remainderSplit = perfectRoundRoom(perfectRoundBalance, s.perfectRoundCap, remainder)
-  row('purse', 'transfer', -remainder, PLACE_REMAINDER_NOTE)
-  row('perfect_round', 'transfer', remainderSplit.pot, PLACE_REMAINDER_NOTE)
-  row('backup', 'overflow', remainderSplit.backup, PLACE_REMAINDER_BACKUP_NOTE)
-  for (const r of ranked) {
-    const pay = payouts.get(r.entry.id) ?? 0
-    if (pay) row('purse', 'place_payout', -pay, placeNote(r.place), r.entry.player_id)
+    // 2. Place purse is untouched by fixed bonuses; remainder flows into PR -> Backup first
+    const pool = cents(entries.length * entryShare + (i.barMatch ?? 0))
+    const remainder = Math.max(0, Math.min(placeRemainder(pool), cents(pool - allocated)))
+    remainderSplit = perfectRoundRoom(perfectRoundBalance, s.perfectRoundCap, remainder)
+    row('purse', 'transfer', -remainder, PLACE_REMAINDER_NOTE)
+    row('perfect_round', 'transfer', remainderSplit.pot, PLACE_REMAINDER_NOTE)
+    row('backup', 'overflow', remainderSplit.backup, PLACE_REMAINDER_BACKUP_NOTE)
+    perfectRoundBalance = cents(perfectRoundBalance + remainderSplit.pot)
+    backupBalance = cents(backupBalance + remainderSplit.backup)
+    for (const r of ranked) {
+      const pay = payouts.get(r.entry.id) ?? 0
+      if (pay) row('purse', 'place_payout', -pay, placeNote(r.place), r.entry.player_id)
+    }
+
+    // 3. Fixed $10 bonuses (High Score, Perfect 5, Perfect 4) — no carryover pots,
+    //    split evenly if multiple hit, funded from Backup pot first then Perfect Round pot.
+    for (const type of ['high_score', 'perfect5', 'perfect4'] as const) {
+      const winners = entries.filter(e => e.awards?.includes(type))
+      if (!winners.length) continue
+      const flat = amounts[type]
+      const shares = splitEvenly(flat, winners.length)
+      bonuses.push({ type, entryIds: winners.map(w => w.id), each: shares[0], amounts: shares })
+      if (flat > 0) {
+        const fromBackup = Math.min(flat, Math.max(0, backupBalance))
+        const fromPR = Math.min(cents(flat - fromBackup), Math.max(0, perfectRoundBalance))
+        const fromPurse = cents(flat - fromBackup - fromPR)
+        if (fromBackup > 0) {
+          row('backup', 'transfer', -fromBackup, `${AWARD_LABEL[type]} funded from Backup pot`)
+          row(type, 'transfer', fromBackup, `${AWARD_LABEL[type]} funded from Backup pot`)
+          backupBalance = cents(backupBalance - fromBackup)
+        }
+        if (fromPR > 0) {
+          row('perfect_round', 'transfer', -fromPR, `${AWARD_LABEL[type]} funded from Perfect Round pot`)
+          row(type, 'transfer', fromPR, `${AWARD_LABEL[type]} funded from Perfect Round pot`)
+          perfectRoundBalance = cents(perfectRoundBalance - fromPR)
+        }
+        if (fromPurse > 0) {
+          row('purse', 'transfer', -fromPurse, `${AWARD_LABEL[type]} funded from the payout pool`)
+          row(type, 'transfer', fromPurse, 'Funded from the payout pool')
+        }
+        winners.forEach((w, k) => row(type, 'bonus_payout', -shares[k], AWARD_LABEL[type], w.player_id))
+      }
+    }
+  } else {
+    for (const type of AWARDS) {
+      if (type === 'perfect5' || type === 'perfect4') {
+        const plan = sharedAwardPlan(nights, type, s)
+        if (!plan.winners.length) continue
+        const mine = plan.shares.filter(share => share.division === division)
+        if (mine.length) {
+          const shares = mine.map(share => share.amount)
+          bonuses.push({
+            type,
+            entryIds: mine.map(share => share.entry.id),
+            each: shares[0],
+            amounts: shares,
+            ...(plan.winners.length !== mine.length ? { splitAmong: plan.winners.length } : {}),
+          })
+        }
+        const flatCharge = plan.purseCharge[division]
+        const payoutSum = cents(mine.reduce((sum, share) => sum + share.amount, 0))
+        const potTransfer = cents(payoutSum - i.balances[type])
+        if (flatCharge) row('purse', 'transfer', -flatCharge, `${AWARD_LABEL[type]} funded from the payout pool`)
+        if (potTransfer) {
+          const sameAsPurse = cents(potTransfer - flatCharge) === 0
+          row(type, 'transfer', potTransfer, sameAsPurse ? 'Funded from the payout pool' : `Shared ${AWARD_LABEL[type]} pot`)
+        }
+        for (const share of mine) row(type, 'bonus_payout', -share.amount, AWARD_LABEL[type], share.entry.player_id)
+        continue
+      }
+      const winners = entries.filter(e => e.awards?.includes(type))
+      if (!winners.length) continue
+      const flat = type === 'perfect_round' ? 0 : amounts[type]
+      const pot = amounts[type]
+      const shares = splitEvenly(pot, winners.length)
+      bonuses.push({ type, entryIds: winners.map(w => w.id), each: shares[0], amounts: shares })
+      if (type !== 'perfect_round') {
+        row('purse', 'transfer', -flat, `${AWARD_LABEL[type]} funded from the payout pool`)
+        row(type, 'transfer', flat, 'Funded from the payout pool')
+      }
+      winners.forEach((w, k) => row(type, 'bonus_payout', -shares[k], AWARD_LABEL[type], w.player_id))
+      if (type === 'perfect_round') {
+        const roll = Math.min(i.balances.backup + (contribution - toPot), s.perfectRoundCap)
+        perfectRoundBalance = cents(roll)
+        row('backup', 'rollover', -roll, 'Backup becomes the Perfect Round pot')
+        row('perfect_round', 'rollover', roll, 'From backup pot')
+      }
+    }
+
+    const bonusOut = cents(ledger
+      .filter(r => r.fund === 'purse' && r.kind === 'transfer')
+      .reduce((sum, r) => sum - r.amount, 0))
+    const pool = cents(entries.length * entryShare + (i.barMatch ?? 0) - bonusOut)
+    const remainder = Math.max(0, Math.min(placeRemainder(pool), cents(pool - allocated)))
+    remainderSplit = perfectRoundRoom(perfectRoundBalance, s.perfectRoundCap, remainder)
+    row('purse', 'transfer', -remainder, PLACE_REMAINDER_NOTE)
+    row('perfect_round', 'transfer', remainderSplit.pot, PLACE_REMAINDER_NOTE)
+    row('backup', 'overflow', remainderSplit.backup, PLACE_REMAINDER_BACKUP_NOTE)
+    for (const r of ranked) {
+      const pay = payouts.get(r.entry.id) ?? 0
+      if (pay) row('purse', 'place_payout', -pay, placeNote(r.place), r.entry.player_id)
+    }
   }
 
   // High score record (shown as a hint — must BEAT it; first event only sets it)

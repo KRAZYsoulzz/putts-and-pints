@@ -45,7 +45,7 @@ import {
 } from '../lib/types'
 import { applyScoreDirty, byEntryOrder, canAdvanceToStatus, canConfirmCut, cents, computeNineCommit, cutConfirmationReady, displayedBack, displayedFront, effectiveCut, eighteenGridRows, final9EntryOrder, hasPerfectNineScore, highScoreWinnerIds, isOpeningTagNight, isSeason9Week1, liveNightTotal, MAX_FINAL, MAX_NINE, mergeNinePatch, nonCutTagAssignments, qualifiers, seasonHighScoreRecord, suggestedCut, tonightBoard, totals, week1AllowsScorePatch, type Ranked } from '../lib/scoring'
 import { completeRefresh, requestRefresh, type ScoreBoard } from '../lib/score-refresh'
-import { balances, bonusPayoutsByEntry, clampPaidPlaces, displayedPerfectRound, displayedSharedPot, divisionResult, eventLedgerPosted, effectiveBar, eventMoney, nightBonusCost, otherDivisionNights, paidPlaceCount, payoutPool, payoutsForPlaceCount, PLACE_REMAINDER_BACKUP_NOTE, placeBudget, placeRemainder, postedBonusCost, postedPlaceRemainder, postedRemainderBackup, suggestedPaidPlaces } from '../lib/money'
+import { balances, bonusPayoutsByEntry, clampPaidPlaces, divisionResult, eventLedgerPosted, effectiveBar, eventMoney, otherDivisionNights, paidPlaceCount, payoutPool, payoutsForPlaceCount, PLACE_REMAINDER_BACKUP_NOTE, placeBudget, placeRemainder, postedBonusCost, postedPlaceRemainder, postedRemainderBackup, suggestedPaidPlaces } from '../lib/money'
 import { duplicateName, friendlyError, normalizeName, parseTag, payoutIssue, payoutRejectMessage, tagTakenTonight } from '../lib/validation'
 import { buyingTagAfter, checkinTagIn, freshBuyingTag, newPlayerInsert } from '../lib/newPlayer'
 import {
@@ -475,18 +475,11 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
   const barAmount = event ? barOf(event, division) : 0
   // First event of the season sets the high-score record and does not pay it.
   const openingNight = Boolean(event && isOpeningTagNight(events, event.id))
-  const liveBonusCost = useMemo(() => {
-    if (!event) return 0
-    return nightBonusCost(divEntries, settings, {
-      payHighScore: !openingNight,
-      division,
-      cohort: otherDivisionNights(division, event.id, entries, ledger),
-    })
-  }, [divEntries, settings, openingNight, division, event, entries, ledger])
-  // A finished night keeps the bonus that was posted. Reopening previews the shared pot.
+  // Fixed bonuses (P5, P4, High Score) pull from Backup Pot first then Perfect Round,
+  // so they do not reduce the place payout pool. Completed legacy nights keep posted deductions.
   const bonusCost = event?.status === 'complete'
     ? postedBonusCost(ledger, event.id, division)
-    : liveBonusCost
+    : 0
   const pool = useMemo(
     () => payoutPool(counts[division], barAmount, settings, bonusCost),
     [counts, division, barAmount, settings, bonusCost],
@@ -523,6 +516,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     cohort: event ? otherDivisionNights(division, event.id, entries, ledger) : [],
     tagPlan: event && isOpeningTagNight(events, event.id) ? 'opening' : 'redistribute',
     inTags: (playerId) => playerById.get(playerId)?.in_tags === true,
+    bonusesFromPot: event?.status !== 'complete',
   }), [division, divEntries, payoutsList, settings, priorBalances, barAmount, priorRecords, event, events, entries, ledger, playerById, openingNight])
 
   const rankedById = useMemo(() => new Map(result.ranked.map(r => [r.entry.id, r])), [result])
@@ -571,11 +565,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
       const list = d === 'M' ? event.payouts_men : event.payouts_women
       if (list && list.length > 0) continue
       const group = entries.filter(e => e.event_id === event.id && e.division === d)
-      const net = payoutPool(group.length, barOf(event, d), settings, nightBonusCost(group, settings, {
-        payHighScore: !isOpeningTagNight(events, event.id),
-        division: d,
-        cohort: otherDivisionNights(d, event.id, entries, ledger),
-      }))
+      const net = payoutPool(group.length, barOf(event, d), settings, 0)
       const next = payoutsForPlaceCount(net, suggestedPaidPlaces(group.length, settings))
       if (d === 'M') patch.payouts_men = next
       else patch.payouts_women = next
@@ -645,7 +635,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
           if (added.length > 0) {
             const pName = playerById.get(ent.player_id)?.name ?? 'Player'
             const labels = added.map(a => AWARD_LABEL[a]).join(', ')
-            reportInfo(`🏆 Bonus hit! ${pName} earned ${labels} — place pool & payouts updated.`)
+            reportInfo(`🏆 Bonus hit! ${pName} earned ${labels} — fixed $10 bonus (pulled from Backup / Perfect Round pot).`)
           }
           void patchEntry(ent.id, { awards: next })
         }
@@ -665,16 +655,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
       if (!group.length) continue
       const curList = (d === 'M' ? event.payouts_men : event.payouts_women) ?? []
       if (curList.length === 0) continue
-      const divPool = payoutPool(
-        group.length,
-        barOf(event, d),
-        settings,
-        nightBonusCost(group, settings, {
-          payHighScore: !openingNight,
-          division: d,
-          cohort: otherDivisionNights(d, event.id, entries, ledger),
-        }),
-      )
+      const divPool = payoutPool(group.length, barOf(event, d), settings, 0)
       if (divPool <= 0) continue
       const divKey = `${event.id}|${d}`
       const curAlloc = cents(curList.reduce((sum, v) => sum + Number(v || 0), 0))
@@ -1381,16 +1362,13 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     reopenViaCorrection: isDivisionReopened || (!isDivisionClosed && divLedgerPosted),
   })
   const entryPurseShare = cents(settings.entryFee - settings.perfectRoundShare)
-  const hsLiability = !openingNight && divEntries.some(e => e.awards?.includes('high_score')) ? settings.bonus.highScore : 0
-  const sharedReserveOrCharge = !isDivisionClosed && !isOtherDivisionClosed
-    ? (divEntries.some(e => e.awards?.includes('perfect4')) ? settings.bonus.perfect4 : 0) +
-      (divEntries.some(e => e.awards?.includes('perfect5')) ? settings.bonus.perfect5 : 0)
-    : Math.max(0, cents(liveBonusCost - hsLiability))
+  // Fixed bonuses (P5, P4, High Score) are funded from Backup Pot first then Perfect Round,
+  // so they never create a place-purse deficit.
   const divisionDeficit = openPoolDeficit({
     entryPurse: cents(counts[division] * entryPurseShare),
     bar: barAmount,
-    highScoreLiability: hsLiability,
-    sharedCharges: sharedReserveOrCharge,
+    highScoreLiability: 0,
+    sharedCharges: 0,
   }).deficit
 
   const savePayout = (idx: number, val: number) => {
@@ -1451,13 +1429,9 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     const stored = d === 'M' ? ev.payouts_men ?? [] : ev.payouts_women ?? []
     if (stored.length > 0) return stored.map(n => Number(n))
     const group = entries.filter(e => e.event_id === ev.id && e.division === d)
-    const payHighScore = !isOpeningTagNight(events, ev.id)
+    const poolBonusDeduction = ev.status === 'complete' ? postedBonusCost(ledger, ev.id, d) : 0
     return payoutsForPlaceCount(
-      payoutPool(group.length, barOf(ev, d), settings, nightBonusCost(group, settings, {
-        payHighScore,
-        division: d,
-        cohort: otherDivisionNights(d, ev.id, entries, ledger),
-      })),
+      payoutPool(group.length, barOf(ev, d), settings, poolBonusDeduction),
       suggestedPaidPlaces(group.length, settings),
     )
   }
@@ -1473,11 +1447,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     const overrideOverPool = Boolean(options?.overrideOverPool)
     const group = entries.filter(e => e.event_id === event.id && e.division === targetDiv)
     const list = divisionPayouts(event, targetDiv)
-    const net = payoutPool(group.length, barOf(event, targetDiv), settings, nightBonusCost(group, settings, {
-      payHighScore: !openingNight,
-      division: targetDiv,
-      cohort: otherDivisionNights(targetDiv, event.id, entries, ledger),
-    }))
+    const net = payoutPool(group.length, barOf(event, targetDiv), settings, 0)
     const issue = payoutIssue(list, placeBudget(net))
     if (issue && !(overrideOverPool && issue === 'over')) {
       const name = targetDiv === 'M' ? "Men's" : "Women's"
@@ -1503,6 +1473,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
         cohort: otherDivisionNights('M', event.id, entries, ledger),
         tagPlan: isOpeningTagNight(events, event.id) ? 'opening' : 'redistribute',
         inTags,
+        bonusesFromPot: true,
       })
       const allRankedW = divisionResult({
         division: 'W',
@@ -1516,6 +1487,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
         cohort: otherDivisionNights('W', event.id, entries, ledger),
         tagPlan: isOpeningTagNight(events, event.id) ? 'opening' : 'redistribute',
         inTags,
+        bonusesFromPot: true,
       })
       const closeEntries = [
         ...allRankedM.ranked.map(r => ({
@@ -1556,6 +1528,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
         state: closeState,
         divisionAlreadyPosted: targetAlreadyPosted,
         allowOverPoolOverride: overrideOverPool,
+        fixedBonusesFromBackupFirst: true,
         onPreview: summary => {
           setClosePreviews(prev => ({ ...prev, [previewKey]: summary.text }))
         },
@@ -1710,34 +1683,31 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
     }
   }
 
-  // A finalized or reopened night already has its $2s in the ledger. Adding them
-  // again is how the card showed $20 while Pots showed $10.
+  // A finalized or reopened division already has its ledger legs posted. Preview net
+  // PR + Backup pot deltas (including $2 entries, overflow, remainder, and fixed bonuses)
+  // only while this division is still open on the Results screen.
   const nightPosted = eventLedgerPosted(ledger, event.id)
-  const previewPot = (event.status === 'results' || event.status === 'complete') && !nightPosted
-  const perfectRoundShown = displayedPerfectRound(
-    curBalances.perfect_round,
-    previewPot ? result.potAfterEntries : curBalances.perfect_round,
-    nightPosted,
-  )
-  const previewBackupOverflow = cents(
+  const previewPot = (event.status === 'results' || event.status === 'complete') && !divLedgerPosted
+  const previewPrDelta = cents(
     result.ledger
-      .filter(r => r.fund === 'backup' && r.amount > 0)
+      .filter(r => r.fund === 'perfect_round')
       .reduce((sum, r) => sum + Number(r.amount), 0),
   )
+  const previewBackupDelta = cents(
+    result.ledger
+      .filter(r => r.fund === 'backup')
+      .reduce((sum, r) => sum + Number(r.amount), 0),
+  )
+  const perfectRoundShown = previewPot
+    ? cents(curBalances.perfect_round + previewPrDelta)
+    : curBalances.perfect_round
   const backupShown = previewPot
-    ? cents(curBalances.backup + previewBackupOverflow)
+    ? cents(curBalances.backup + previewBackupDelta)
     : curBalances.backup
   const recordedPayout = (fund: Fund) => cents(ledger
     .filter(r => r.event_id === event.id && r.fund === fund && r.kind === 'bonus_payout' && r.division === division)
     .reduce((sum, r) => sum + Math.abs(Number(r.amount)), 0))
   const recordedPerfectRound = recordedPayout('perfect_round')
-  const sharedPotNights = [
-    { division, entries: divEntries, balances: priorBalances },
-    ...otherDivisionNights(division, event.id, entries, ledger),
-  ]
-  const priorLedger = ledger.filter(r => r.event_id !== event.id)
-  const perfect5Pot = displayedSharedPot('perfect5', sharedPotNights, settings, priorLedger)
-  const perfect4Pot = displayedSharedPot('perfect4', sharedPotNights, settings, priorLedger)
 
   const viewingOther = viewEventId != null && liveEvent != null && viewEventId !== liveEvent.id
   const eventLabel = event.name?.trim() || 'Tonight’s Tournament'
@@ -3264,6 +3234,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                       cohort: otherDivisionNights(d, event.id, entries, ledger),
                       tagPlan,
                       inTags,
+                      bonusesFromPot: event.status !== 'complete',
                     })
                     const closed =
                       event.status === 'complete' ||
@@ -3367,7 +3338,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                   Bonus Payouts Active ({division === 'M' ? "Men's" : "Women's"})
                 </span>
                 <span className="muted" style={{ fontSize: 12 }}>
-                  Already deducted from the place pool and included in each player's Payout column below.
+                  Fixed $10 bonus (split if tied), pulled from Backup Pot first then Perfect Round — place pool stays full.
                 </span>
               </div>
               <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
@@ -3519,12 +3490,24 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                 isDivisionClosed && postedPrEntry > 0
                   ? postedPrEntry
                   : cents(counts[division] * settings.perfectRoundShare)
+              const fixedBonusTotal = cents(
+                result.bonuses
+                  .filter(b => b.type !== 'perfect_round')
+                  .reduce((sum, b) => sum + b.amounts.reduce((s, v) => s + v, 0), 0),
+              )
               return (
             <div className="panel panel-pad stack">
               <div className="eyebrow">Payout Pool & Allocation</div>
               <div className="kv"><dt>Entry share (purse)</dt><dd>{counts[division]} × {money(settings.entryFee - settings.perfectRoundShare)}</dd></div>
               <div className="kv"><dt>Bar match</dt><dd>+{money(barAmount)}</dd></div>
-              <div className="kv"><dt>Bonuses awarded</dt><dd>{bonusCost ? `−${money(bonusCost)}` : money(0)}</dd></div>
+              {bonusCost > 0 ? (
+                <div className="kv"><dt>Bonuses awarded</dt><dd>−{money(bonusCost)}</dd></div>
+              ) : (
+                <div className="kv">
+                  <dt>Fixed bonuses (Backup / PR pot)</dt>
+                  <dd style={{ color: fixedBonusTotal > 0 ? 'var(--orange)' : 'var(--text)' }}>{money(fixedBonusTotal)}</dd>
+                </div>
+              )}
               <div className="kv"><dt>Available pool</dt><dd style={{ color: 'var(--teal)' }}>{money(pool)}</dd></div>
               <div className="kv"><dt>Allocated</dt><dd>{money(allocated)}</dd></div>
               <div className="kv"><dt>Remainder to Perfect Round</dt><dd>+{money(toPerfectRound)}</dd></div>
@@ -3680,7 +3663,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                   const setsBar = b.type === 'high_score' && openingNight && !(nightPosted && recorded > 0)
                   const detail = setsBar
                     ? `Sets the bar${b.entryIds.length > 1 ? ` (${b.entryIds.length} tied)` : ''}`
-                    : `${money(each)}${b.type === 'perfect_round' || b.type === 'perfect5' || b.type === 'perfect4' ? ' from the pot' : ''}${splitCount > 1 ? ` (${splitCount} split)` : ''}`
+                    : `${money(each)}${b.type === 'perfect_round' ? ' from PR pot' : ' from pot'}${splitCount > 1 ? ` (${splitCount} split)` : ''}`
                   const winnerNames = b.entryIds
                     .map(eid => {
                       const ent = entryById.get(eid)
@@ -3732,8 +3715,8 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                 <span className="hint">
                   {a === 'perfect_round' ? money(perfectRoundShown)
                     : a === 'high_score' ? (openingNight ? 'Sets the bar' : money(settings.bonus.highScore))
-                    : a === 'perfect5' ? money(perfect5Pot)
-                    : money(perfect4Pot)}
+                    : a === 'perfect5' ? money(settings.bonus.perfect5)
+                    : money(settings.bonus.perfect4)}
                 </span>
               </button>
             )

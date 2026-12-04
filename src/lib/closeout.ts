@@ -506,6 +506,7 @@ export function planSplitClose(input: {
   event?: { season_id: string; date?: string; event_date?: string; name?: string | null }
   firstDivision?: 'M' | 'W'
   allowOverPoolOverride?: boolean
+  fixedBonusesFromBackupFirst?: boolean
 }):
   | {
       ok: false
@@ -595,10 +596,14 @@ export function planSplitClose(input: {
     W: { perfect4: purseChargeW_P4, perfect5: purseChargeW_P5 },
   }
 
-  const firstReserve = {
-    perfect4: entriesByDiv[first].some((e) => e.awards.includes('perfect4')) ? flatP4 : 0,
-    perfect5: entriesByDiv[first].some((e) => e.awards.includes('perfect5')) ? flatP5 : 0,
-  }
+  const fixedFromPot = Boolean(input.fixedBonusesFromBackupFirst)
+
+  const firstReserve = fixedFromPot
+    ? { perfect4: 0, perfect5: 0 }
+    : {
+        perfect4: entriesByDiv[first].some((e) => e.awards.includes('perfect4')) ? flatP4 : 0,
+        perfect5: entriesByDiv[first].some((e) => e.awards.includes('perfect5')) ? flatP5 : 0,
+      }
 
   const heldReserve = {
     M: first === 'M' ? firstReserve : { perfect4: 0, perfect5: 0 },
@@ -606,8 +611,12 @@ export function planSplitClose(input: {
   }
 
   const totalPurseChargeSecond = cents(purseCharges[second].perfect4 + purseCharges[second].perfect5)
-  const placePoolFirst = cents(gross[first] - H[first] - heldReserve[first].perfect4 - heldReserve[first].perfect5)
-  const placePoolSecond = cents(gross[second] - H[second] - totalPurseChargeSecond)
+  const placePoolFirst = fixedFromPot
+    ? gross[first]
+    : cents(gross[first] - H[first] - heldReserve[first].perfect4 - heldReserve[first].perfect5)
+  const placePoolSecond = fixedFromPot
+    ? gross[second]
+    : cents(gross[second] - H[second] - totalPurseChargeSecond)
 
   const placePool = {
     M: first === 'M' ? placePoolFirst : placePoolSecond,
@@ -621,15 +630,15 @@ export function planSplitClose(input: {
     return { ok: false, reason: 'funding_needed', deficit: cents(-placePool[second]), legs: [] }
   }
 
-  if (p4Winners.length > 0 && cents(input.balances.M.perfect4 + input.balances.W.perfect4) < 0) {
+  if (!fixedFromPot && p4Winners.length > 0 && cents(input.balances.M.perfect4 + input.balances.W.perfect4) < 0) {
     return { ok: false, reason: 'negative_shared_carry', legs: [] }
   }
-  if (p5Winners.length > 0 && cents(input.balances.M.perfect5 + input.balances.W.perfect5) < 0) {
+  if (!fixedFromPot && p5Winners.length > 0 && cents(input.balances.M.perfect5 + input.balances.W.perfect5) < 0) {
     return { ok: false, reason: 'negative_shared_carry', legs: [] }
   }
 
-  const unusedFirst_P4 = Math.max(0, cents(heldReserve[first].perfect4 - purseCharges[first].perfect4))
-  const unusedFirst_P5 = Math.max(0, cents(heldReserve[first].perfect5 - purseCharges[first].perfect5))
+  const unusedFirst_P4 = fixedFromPot ? 0 : Math.max(0, cents(heldReserve[first].perfect4 - purseCharges[first].perfect4))
+  const unusedFirst_P5 = fixedFromPot ? 0 : Math.max(0, cents(heldReserve[first].perfect5 - purseCharges[first].perfect5))
 
   const released = {
     M: first === 'M' ? cents(unusedFirst_P4 + unusedFirst_P5) : 0,
@@ -709,7 +718,7 @@ export function planSplitClose(input: {
       laterBackup = cents(laterBackup - roll)
     }
 
-    if (H[div] !== 0) {
+    if (!fixedFromPot && H[div] !== 0) {
       addLeg(target, div, 'purse', 'transfer', -H[div], 'Funded from the payout pool')
       addLeg(target, div, 'high_score', 'transfer', H[div], 'Funded from the payout pool')
       const hsWinners = divEntries
@@ -762,6 +771,43 @@ export function planSplitClose(input: {
       }
       if (room.backup !== 0) {
         addLeg(target, div, 'backup', 'overflow', room.backup, PLACE_REMAINDER_BACKUP_NOTE)
+        laterBackup = cents(laterBackup + room.backup)
+      }
+    }
+
+    if (fixedFromPot) {
+      const fixedSpecs = [
+        { type: 'high_score' as const, label: 'High Score', flat: input.openingNight ? 0 : input.settings.bonus.highScore },
+        { type: 'perfect5' as const, label: 'Perfect 5', flat: input.settings.bonus.perfect5 },
+        { type: 'perfect4' as const, label: 'Perfect 4', flat: input.settings.bonus.perfect4 },
+      ]
+      for (const spec of fixedSpecs) {
+        const winners = divEntries
+          .filter((e) => e.awards.includes(spec.type))
+          .slice()
+          .sort(byCheckIn)
+        if (winners.length === 0 || spec.flat <= 0) continue
+        const fromBackup = Math.min(spec.flat, Math.max(0, laterBackup))
+        const fromPR = Math.min(cents(spec.flat - fromBackup), Math.max(0, laterPR))
+        const fromPurse = cents(spec.flat - fromBackup - fromPR)
+        if (fromBackup > 0) {
+          addLeg(target, div, 'backup', 'transfer', -fromBackup, `${spec.label} funded from Backup pot`)
+          addLeg(target, div, spec.type, 'transfer', fromBackup, `${spec.label} funded from Backup pot`)
+          laterBackup = cents(laterBackup - fromBackup)
+        }
+        if (fromPR > 0) {
+          addLeg(target, div, 'perfect_round', 'transfer', -fromPR, `${spec.label} funded from Perfect Round pot`)
+          addLeg(target, div, spec.type, 'transfer', fromPR, `${spec.label} funded from Perfect Round pot`)
+          laterPR = cents(laterPR - fromPR)
+        }
+        if (fromPurse > 0) {
+          addLeg(target, div, 'purse', 'transfer', -fromPurse, `${spec.label} funded from the payout pool`)
+          addLeg(target, div, spec.type, 'transfer', fromPurse, 'Funded from the payout pool')
+        }
+        const shares = splitEvenly(spec.flat, winners.length)
+        for (let i = 0; i < winners.length; i++) {
+          addLeg(target, div, spec.type, 'bonus_payout', -shares[i], spec.label, winners[i].player_id)
+        }
       }
     }
 
@@ -771,8 +817,10 @@ export function planSplitClose(input: {
   let laterPRFirst = buildDivisionOwnLegs(first, firstLegs)
   buildDivisionOwnLegs(second, secondLegs)
 
-  // --- Shared P4 then P5 on secondLegs ---
-  const sharedPots = [
+  // --- Shared P4 then P5 on secondLegs (legacy mode only) ---
+  const sharedPots = fixedFromPot
+    ? []
+    : [
     {
       fund: 'perfect4' as const,
       winners: p4Winners,
@@ -930,6 +978,7 @@ export function closeDivisionStep(input: {
   legacyPending?: boolean
   laterPosted?: boolean
   allowOverPoolOverride?: boolean
+  fixedBonusesFromBackupFirst?: boolean
 }):
   | {
       ok: false
@@ -1007,6 +1056,7 @@ export function closeDivisionStep(input: {
     event: input.event,
     firstDivision,
     allowOverPoolOverride: input.allowOverPoolOverride,
+    fixedBonusesFromBackupFirst: input.fixedBonusesFromBackupFirst,
   })
   if (!plan.ok) {
     return {
@@ -1648,8 +1698,9 @@ export function buildDivisionClosePreview(params: {
   legs: ReadonlyArray<Leg>
   heldReserve: { perfect4: number; perfect5: number }
   releasedReserve: number
+  fixedBonusesFromBackupFirst?: boolean
 }): DivisionClosePreviewSummary {
-  const { division, isSecondClose, legs, heldReserve, releasedReserve } = params
+  const { division, isSecondClose, legs, heldReserve, releasedReserve, fixedBonusesFromBackupFirst } = params
   const divisionLabel = division === 'M' ? "Men's" : "Women's"
   const sumAbs = (pred: (leg: Leg) => boolean) =>
     cents(legs.filter(pred).reduce((acc, leg) => acc + Math.abs(leg.amount), 0))
@@ -1695,6 +1746,28 @@ export function buildDivisionClosePreview(params: {
   )
   const sharedP4PayoutTotal = sumAbs((l) => l.fund === 'perfect4' && l.kind === 'bonus_payout' && l.amount < 0)
   const sharedP5PayoutTotal = sumAbs((l) => l.fund === 'perfect5' && l.kind === 'bonus_payout' && l.amount < 0)
+  const divP4PayoutTotal = sumAbs(
+    (l) => l.division === division && l.fund === 'perfect4' && l.kind === 'bonus_payout' && l.amount < 0,
+  )
+  const divP5PayoutTotal = sumAbs(
+    (l) => l.division === division && l.fund === 'perfect5' && l.kind === 'bonus_payout' && l.amount < 0,
+  )
+  const bonusFromBackup = sumAbs(
+    (l) =>
+      l.division === division &&
+      l.fund === 'backup' &&
+      l.kind === 'transfer' &&
+      l.note !== OVER_POOL_BACKUP_NOTE &&
+      l.amount < 0,
+  )
+  const bonusFromPR = sumAbs(
+    (l) =>
+      l.division === division &&
+      l.fund === 'perfect_round' &&
+      l.kind === 'transfer' &&
+      l.note !== OVER_POOL_PR_NOTE &&
+      l.amount < 0,
+  )
   const overrideFromBackup = sumAbs(
     (l) => l.division === division && l.fund === 'backup' && l.kind === 'transfer' && l.note === OVER_POOL_BACKUP_NOTE && l.amount < 0,
   )
@@ -1725,26 +1798,40 @@ export function buildDivisionClosePreview(params: {
     if (highScorePayoutTotal > 0) {
       lines.push(`• High Score bonus payout: ${fmt(highScorePayoutTotal)}`)
     }
+    if (fixedBonusesFromBackupFirst && divP5PayoutTotal > 0) {
+      lines.push(`• Perfect 5 bonus payout: ${fmt(divP5PayoutTotal)}`)
+    }
+    if (fixedBonusesFromBackupFirst && divP4PayoutTotal > 0) {
+      lines.push(`• Perfect 4 bonus payout: ${fmt(divP4PayoutTotal)}`)
+    }
+    if (fixedBonusesFromBackupFirst && (bonusFromBackup > 0 || bonusFromPR > 0)) {
+      const src: string[] = []
+      if (bonusFromBackup > 0) src.push(`Backup pot -${fmt(bonusFromBackup)}`)
+      if (bonusFromPR > 0) src.push(`Perfect Round pot -${fmt(bonusFromPR)}`)
+      lines.push(`• Fixed bonuses funded from: ${src.join(', ')}`)
+    }
     if (perfectRoundPayoutTotal > 0) {
       lines.push(`• Perfect Round bonus payout: ${fmt(perfectRoundPayoutTotal)}`)
     }
   }
 
   const heldTotal = cents(heldReserve.perfect4 + heldReserve.perfect5)
-  if (!isSecondClose) {
-    if (heldTotal > 0) {
-      lines.push(
-        `• Shared P4/P5 reserve held until other division closes: ${fmt(heldTotal)} (P4 ${fmt(heldReserve.perfect4)}, P5 ${fmt(heldReserve.perfect5)})`,
-      )
+  if (!fixedBonusesFromBackupFirst) {
+    if (!isSecondClose) {
+      if (heldTotal > 0) {
+        lines.push(
+          `• Shared P4/P5 reserve held until other division closes: ${fmt(heldTotal)} (P4 ${fmt(heldReserve.perfect4)}, P5 ${fmt(heldReserve.perfect5)})`,
+        )
+      } else {
+        lines.push('• Shared P4/P5 pots stay held until both divisions close.')
+      }
     } else {
-      lines.push('• Shared P4/P5 pots stay held until both divisions close.')
-    }
-  } else {
-    lines.push(
-      `• Both divisions closing — settling shared P4/P5 pots now (P4 payout ${fmt(sharedP4PayoutTotal)}, P5 payout ${fmt(sharedP5PayoutTotal)}).`,
-    )
-    if (releasedReserve > 0) {
-      lines.push(`• Released unused shared reserve to Perfect Round pot: +${fmt(releasedReserve)}`)
+      lines.push(
+        `• Both divisions closing — settling shared P4/P5 pots now (P4 payout ${fmt(sharedP4PayoutTotal)}, P5 payout ${fmt(sharedP5PayoutTotal)}).`,
+      )
+      if (releasedReserve > 0) {
+        lines.push(`• Released unused shared reserve to Perfect Round pot: +${fmt(releasedReserve)}`)
+      }
     }
   }
 
@@ -1810,6 +1897,7 @@ export async function executeDivisionCloseFlow(params: {
   state?: DivisionCloseState
   divisionAlreadyPosted?: boolean
   allowOverPoolOverride?: boolean
+  fixedBonusesFromBackupFirst?: boolean
   requestNonce?: string | number
   onPreview?: (summary: DivisionClosePreviewSummary) => void
   confirmPreview?: (summary: DivisionClosePreviewSummary) => Promise<boolean> | boolean
@@ -1896,6 +1984,7 @@ export async function executeDivisionCloseFlow(params: {
     bar: params.bar,
     reclose: Boolean(params.divisionAlreadyPosted),
     override: Boolean(params.allowOverPoolOverride),
+    fixedFromPot: Boolean(params.fixedBonusesFromBackupFirst),
     nonce: params.requestNonce ?? 0,
   }
   const payloadHash = closeoutPayloadHash(payloadObj)
@@ -1917,6 +2006,7 @@ export async function executeDivisionCloseFlow(params: {
     payouts: params.payouts,
     laterPosted: Boolean(serverPreview.later_posted),
     allowOverPoolOverride: Boolean(params.allowOverPoolOverride),
+    fixedBonusesFromBackupFirst: Boolean(params.fixedBonusesFromBackupFirst),
   })
 
   if (!step.ok) {
@@ -1937,6 +2027,7 @@ export async function executeDivisionCloseFlow(params: {
     legs: legsToPost,
     heldReserve: step.heldReserve[params.division],
     releasedReserve: releasedTotal,
+    fixedBonusesFromBackupFirst: Boolean(params.fixedBonusesFromBackupFirst),
   })
 
   params.onPreview?.(previewSummary)
