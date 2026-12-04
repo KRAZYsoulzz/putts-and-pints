@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { effectiveIsAdmin, isProjectorMode, useAutoScroll } from '../lib/projector'
 import {
@@ -3158,17 +3158,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
               </div>
             </div>
           )}
-          <div
-            className="leaderboard-grid"
-            style={
-              isProjector
-                ? ({
-                    '--men-fr': `${Math.max(4, counts.M + 2)}fr`,
-                    '--women-fr': `${Math.max(3, Math.min(counts.W + 2, 8))}fr`,
-                  } as CSSProperties)
-                : undefined
-            }
-          >
+          <div className="leaderboard-grid">
             {DIVS.map(d => {
               const dEntries = entries.filter(e => e.event_id === event.id && e.division === d)
               const savedCut = d === 'M' ? event.final_cut_men : event.final_cut_women

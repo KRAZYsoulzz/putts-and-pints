@@ -697,8 +697,11 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
   }
   .projector-page .leaderboard-grid {
     grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-rows: minmax(0, var(--men-fr, 1.5fr)) minmax(0, var(--women-fr, 1fr));
+    grid-template-rows: minmax(0, 1fr) minmax(0, auto);
     gap: 8px;
+  }
+  .projector-page .leaderboard-division:last-child {
+    max-height: 42vh;
   }
   .projector-page .leaderboard-division {
     gap: 3px;
