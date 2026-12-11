@@ -160,13 +160,7 @@ export default function Standings() {
                       <th
                         key={col.key}
                         className={className}
-                        style={{
-                          width: col.width,
-                          cursor: 'pointer',
-                          userSelect: 'none',
-                        }}
-                        onClick={() => handleHeaderClick(col.key)}
-                        title={isPlc ? 'Click to reset to default official rank' : `Sort by ${col.label}`}
+                        style={{ width: col.width }}
                         aria-sort={
                           isActive
                             ? sortState.direction === 'asc'
@@ -175,16 +169,23 @@ export default function Standings() {
                             : 'none'
                         }
                       >
-                        <span>{col.label}</span>
-                        {isActive && (
-                          <span className="sort-arrow">
-                            {sortState.direction === 'asc' ? (
-                              <ArrowUp size={11} />
-                            ) : (
-                              <ArrowDown size={11} />
-                            )}
-                          </span>
-                        )}
+                        <button
+                          type="button"
+                          className="sort-hit"
+                          onClick={() => handleHeaderClick(col.key)}
+                          title={isPlc ? 'Reset to the official rank' : `Sort by ${col.label}`}
+                        >
+                          <span>{col.label}</span>
+                          {isActive && (
+                            <span className="sort-arrow">
+                              {sortState.direction === 'asc' ? (
+                                <ArrowUp size={11} />
+                              ) : (
+                                <ArrowDown size={11} />
+                              )}
+                            </span>
+                          )}
+                        </button>
                       </th>
                     )
                   })}

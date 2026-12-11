@@ -67,25 +67,25 @@ export default function SettingsPage() {
         <div className="panel panel-pad stack">
           <div className="eyebrow">Entry &amp; Finances</div>
 
-          <div className="field">
+          <label className="field">
             <span>Entry Fee ($)</span>
             <MoneyInput
               value={form.entryFee}
               onChange={(v) => setForm((s) => ({ ...s, entryFee: v }))}
             />
             <small>Default $10 per player</small>
-          </div>
+          </label>
 
-          <div className="field">
+          <label className="field">
             <span>Perfect Round Pot Share ($)</span>
             <MoneyInput
               value={form.perfectRoundShare}
               onChange={(v) => setForm((s) => ({ ...s, perfectRoundShare: v }))}
             />
             <small>Default $2 subtracted from entry towards the Perfect Round pot</small>
-          </div>
+          </label>
 
-          <div className="field">
+          <label className="field">
             <span>Bar Match Percentage (%)</span>
             <input
               className="input num"
@@ -96,41 +96,41 @@ export default function SettingsPage() {
               }
             />
             <small>Default 50% match of total entry fees by the bar</small>
-          </div>
+          </label>
 
-          <div className="field">
+          <label className="field">
             <span>Bar Match Cap ($ per event)</span>
             <MoneyInput
               value={form.barMatchCap}
               onChange={(v) => setForm((s) => ({ ...s, barMatchCap: v }))}
             />
             <small>Default $150. The bar never matches more than this per event, both divisions combined</small>
-          </div>
+          </label>
 
-          <div className="field">
+          <label className="field">
             <span>Perfect Round Pot Cap ($)</span>
             <MoneyInput
               value={form.perfectRoundCap}
               onChange={(v) => setForm((s) => ({ ...s, perfectRoundCap: v }))}
             />
             <small>Default $250. Dollars past cap flow to the Backup Pot</small>
-          </div>
+          </label>
 
-          <div className="field">
+          <label className="field">
             <span>Tag Price ($)</span>
             <MoneyInput
               value={form.tagPrice}
               onChange={(v) => setForm((s) => ({ ...s, tagPrice: v }))}
             />
             <small>One-time $20 fee going to the Tag Fund</small>
-          </div>
+          </label>
         </div>
 
         {/* Bonus Amounts */}
         <div className="panel panel-pad stack">
           <div className="eyebrow">Bonus Awards ($)</div>
 
-          <div className="field">
+          <label className="field">
             <span>Perfect 5 Bonus ($)</span>
             <MoneyInput
               value={form.bonus.perfect5}
@@ -139,9 +139,9 @@ export default function SettingsPage() {
               }
             />
             <small>Basket 1 all 5 stations made (both discs)</small>
-          </div>
+          </label>
 
-          <div className="field">
+          <label className="field">
             <span>Perfect 4 Bonus ($)</span>
             <MoneyInput
               value={form.bonus.perfect4}
@@ -150,9 +150,9 @@ export default function SettingsPage() {
               }
             />
             <small>Basket 2 all 4 stations made (both discs)</small>
-          </div>
+          </label>
 
-          <div className="field">
+          <label className="field">
             <span>High Score Record Bonus ($)</span>
             <MoneyInput
               value={form.bonus.highScore}
@@ -161,14 +161,14 @@ export default function SettingsPage() {
               }
             />
             <small>Awarded when beating the division season high score (tied does not count)</small>
-          </div>
+          </label>
         </div>
 
         {/* Ties & Cut Configuration */}
         <div className="panel panel-pad stack">
           <div className="eyebrow">Tiebreaks &amp; Final 9 Cut</div>
 
-          <div className="field">
+          <label className="field">
             <span>Placement Ties Handling</span>
             <select
               className="select"
@@ -184,9 +184,9 @@ export default function SettingsPage() {
               <option value="playoff">Playoff (Manual tiebreak input by Les)</option>
               <option value="countback">Countback (Auto-break by Final 9, Round 2, Round 1)</option>
             </select>
-          </div>
+          </label>
 
-          <div className="field">
+          <label className="field">
             <span>Final 9 Cut Line Ties</span>
             <select
               className="select"
@@ -202,9 +202,9 @@ export default function SettingsPage() {
               <option value="playoff">Playoff for Final Spot</option>
               <option value="countback">Countback</option>
             </select>
-          </div>
+          </label>
 
-          <div className="field">
+          <label className="field">
             <span>Cut Calculation Rounding</span>
             <select
               className="select"
@@ -216,9 +216,9 @@ export default function SettingsPage() {
               <option value="down">Round Down (e.g. 13 players → 6 advance)</option>
               <option value="up">Round Up (e.g. 13 players → 7 advance)</option>
             </select>
-          </div>
+          </label>
 
-          <div className="field">
+          <label className="field">
             <span>Payout Depth (1 in every X players)</span>
             <input
               className="input num"
@@ -229,7 +229,7 @@ export default function SettingsPage() {
               }
             />
             <small>Default 1 place paid per 5 players entered</small>
-          </div>
+          </label>
         </div>
 
         {/* Pots Page Tiles Visibility */}

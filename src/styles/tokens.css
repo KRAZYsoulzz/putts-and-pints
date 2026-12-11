@@ -13,7 +13,8 @@
 
   --text: #f2ead3;
   --text-2: #a9a592;
-  --text-3: #6c6c64;
+  /* #9a968e is the muted ink that still clears 4.5:1 on surface-3. */
+  --text-3: #9a968e;
 
   --orange: #e8742c;
   --orange-hi: #f2853f;
@@ -21,11 +22,12 @@
   --teal: #1fa79a;
   --teal-dim: rgba(31, 167, 154, 0.14);
   --lime: #8bc53f;
-  --danger: #e0574b;
+  /* #e8594d clears 4.5:1 on surface-2, where danger buttons sit. */
+  --danger: #e8594d;
   --danger-dim: rgba(224, 87, 75, 0.12);
 
-  --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
-  --font-ui: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Barlow Fallback', 'Arial Narrow', sans-serif;
+  --font-ui: 'Inter Variable', 'Inter Fallback', system-ui, sans-serif;
 
   --r: 6px;
   --r-lg: 10px;

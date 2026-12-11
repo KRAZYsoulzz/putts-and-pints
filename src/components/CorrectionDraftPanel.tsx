@@ -68,37 +68,37 @@ export function CorrectionDraftPanel({
 
       {bookedCash !== undefined && targetCash !== undefined && (
         <div className="stack" style={{ gap: 8 }}>
-          <div className="kv">
+          <dl className="kv">
             <dt>Original posted payout cash</dt>
             <dd>{money(bookedCash)}</dd>
-          </div>
+          </dl>
           {onTargetCashChange ? (
-            <div className="field">
+            <label className="field">
               <span>Corrected target payout cash ($)</span>
               <MoneyInput
                 value={targetCash}
                 aria-label="Corrected target payout cash"
                 onChange={onTargetCashChange}
               />
-            </div>
+            </label>
           ) : (
-            <div className="kv">
+            <dl className="kv">
               <dt>Corrected target payout cash</dt>
               <dd>{money(targetCash)}</dd>
-            </div>
+            </dl>
           )}
         </div>
       )}
 
       {onHandledChange && cashDue > 0 && (
-        <div className="field">
+        <label className="field">
           <span>Physical cash difference settled ($ due: {money(cashDue)})</span>
           <MoneyInput
             value={handled}
             aria-label="Physical cash settled"
             onChange={onHandledChange}
           />
-        </div>
+        </label>
       )}
 
       {onReopenChange && (
@@ -121,10 +121,10 @@ export function CorrectionDraftPanel({
         <span className="confirmation-sentence">{CONFIRMATION_SENTENCE}</span>
       </label>
 
-      <div className="kv">
+      <dl className="kv">
         <dt className="correction-state">State: {windowState.state}</dt>
         <dd className="correction-actionable">Actionable: {windowState.actionable}</dd>
-      </div>
+      </dl>
 
       {error && <small className="field-error">{error}</small>}
 

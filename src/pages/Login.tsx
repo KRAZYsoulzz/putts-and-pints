@@ -52,9 +52,9 @@ export default function Login() {
   if (authReady && isAdmin) return <Navigate to={next} replace />
 
   return (
-    <div className="login">
+    <main id="main" className="login" tabIndex={-1}>
       <form className="login-card" onSubmit={submit}>
-        <img src="/logo.jpg" alt="Putts & Pints" />
+        <img src="/logo.webp" alt="Putts & Pints" width={96} height={96} decoding="async" />
         <div style={{ textAlign: 'center' }}>
           <div className="eyebrow">Tournament Director</div>
           <h1 className="display" style={{ fontSize: 34, marginTop: 6 }}>Sign in</h1>
@@ -88,7 +88,7 @@ export default function Login() {
             required
           />
         </label>
-        {error && <div className="notice">{error}</div>}
+        {error && <div className="notice" role="alert">{error}</div>}
         <button className="btn btn-primary btn-block" disabled={busy || !authReady}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
@@ -99,7 +99,7 @@ export default function Login() {
           Directors use username admin or les. Players and viewers stay on the public scoreboard.
         </p>
       </form>
-    </div>
+    </main>
   )
 }
 

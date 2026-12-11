@@ -250,18 +250,18 @@ export default function Pots() {
               )}
             </div>
             <div className="stack" style={{ gap: 6, marginTop: 2 }}>
-              <div className="kv" style={{ padding: '4px 0' }}>
+              <dl className="kv" style={{ padding: '4px 0' }}>
                 <dt>Perfect 5</dt>
                 <dd className="strong" style={{ color: 'var(--orange)' }}>{money(settings.bonus.perfect5)} fixed</dd>
-              </div>
-              <div className="kv" style={{ padding: '4px 0' }}>
+              </dl>
+              <dl className="kv" style={{ padding: '4px 0' }}>
                 <dt>Perfect 4</dt>
                 <dd className="strong" style={{ color: 'var(--orange)' }}>{money(settings.bonus.perfect4)} fixed</dd>
-              </div>
-              <div className="kv" style={{ padding: '4px 0', borderBottom: 0 }}>
+              </dl>
+              <dl className="kv" style={{ padding: '4px 0', borderBottom: 0 }}>
                 <dt>High Score</dt>
                 <dd className="strong" style={{ color: 'var(--orange)' }}>{money(settings.bonus.highScore)} fixed</dd>
-              </div>
+              </dl>
             </div>
             <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
               No carryover pots — split evenly if multiple players hit. Pulled from Backup Pot first, then Perfect Round Pot.
@@ -458,7 +458,7 @@ export default function Pots() {
       {adjustModal && (
         <Dialog title="Adjust / Transfer Pot" onClose={() => setAdjustModal(false)}>
           <div className="stack">
-            <div className="field">
+            <label className="field">
               <span>Select Fund</span>
               <select
                 className="select"
@@ -473,10 +473,10 @@ export default function Pots() {
                 <option value="tag_fund">Tag Fund (Season-Wide)</option>
                 <option value="purse">Payout Purse</option>
               </select>
-            </div>
+            </label>
 
             {targetFund !== 'tag_fund' && targetFund !== 'perfect5' && targetFund !== 'perfect4' && (
-              <div className="field">
+              <label className="field">
                 <span>Division</span>
                 <select
                   className="select"
@@ -486,10 +486,10 @@ export default function Pots() {
                   <option value="M">Men's Division</option>
                   <option value="W">Women's Division</option>
                 </select>
-              </div>
+              </label>
             )}
 
-            <div className="field">
+            <label className="field">
               <span>Transaction Type</span>
               <select
                 className="select"
@@ -502,14 +502,14 @@ export default function Pots() {
                 <option value="tag_sale">Tag Sale ($20)</option>
                 <option value="expense">Expense (Trophy, Tags)</option>
               </select>
-            </div>
+            </label>
 
-            <div className="field">
+            <label className="field">
               <span>Amount ($) — use negative for deductions</span>
               <MoneyInput value={amount} allowNegative onChange={setAmount} />
-            </div>
+            </label>
 
-            <div className="field">
+            <label className="field">
               <span>Explanation Note (Required for records)</span>
               <input
                 className="input"
@@ -518,7 +518,7 @@ export default function Pots() {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
-            </div>
+            </label>
 
             {adjustError && <small className="field-error">{adjustError}</small>}
             <div style={{ marginTop: 14 }}>

@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { QRCodeSVG } from 'qrcode.react'
 import { CalendarDays, Coins, Download, Flag, LogIn, LogOut, QrCode, Settings2, Sparkles, Trophy, Tv, Users } from 'lucide-react'
 import { useData } from '../lib/store'
 import { Dialog } from './ui'
@@ -29,6 +28,61 @@ const ADMIN_NAV: NavItem[] = [
   { to: '/settings', label: 'Settings', icon: Settings2 },
 ]
 
+function OfflineBanner() {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const apply = () => {
+      document.documentElement.style.setProperty('--offline-banner-h', `${el.offsetHeight}px`)
+    }
+    apply()
+    const observer = new ResizeObserver(apply)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      document.documentElement.style.removeProperty('--offline-banner-h')
+    }
+  }, [])
+  return (
+    <div ref={ref} className="offline-banner" role="status">
+      You're offline. Saved pages still open. Live scores need a connection.
+    </div>
+  )
+}
+
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const on = () => setOnline(true)
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => {
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', off)
+    }
+  }, [])
+  return online
+}
+
+function LiveQr() {
+  const [Code, setCode] = useState<ComponentType<{ value: string; size: number; bgColor: string; fgColor: string; role?: string; 'aria-label'?: string }> | null>(null)
+  useEffect(() => {
+    let live = true
+    void import('qrcode.react').then(mod => {
+      if (live) setCode(() => mod.QRCodeSVG)
+    })
+    return () => { live = false }
+  }, [])
+  if (!Code) return <div className="qr" style={{ width: 252, height: 252 }} aria-hidden="true" />
+  return (
+    <div className="qr">
+      <Code value={window.location.origin} size={220} bgColor="#F2EAD3" fgColor="#0B1220" role="img" aria-label={`QR code for ${window.location.host}`} />
+    </div>
+  )
+}
+
 export default function Shell() {
   const { season, isAdmin, signOut } = useData()
   const [qr, setQr] = useState(false)
@@ -42,6 +96,7 @@ export default function Shell() {
     )
   })
   const nav = useNavigate()
+  const online = useOnline()
 
   useEffect(() => {
     const onBeforeInstall = (e: Event) => {
@@ -77,17 +132,19 @@ export default function Shell() {
   )
 
   return (
+    <div className="shell">
+    {!online && <OfflineBanner />}
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <img src="/logo.jpg" alt="" />
+          <img src="/logo.webp" alt="" width={44} height={44} decoding="async" />
           <div>
             <div className="display brand-name">Putts &amp; Pints</div>
             <div className="eyebrow">{season?.name ?? 'No active season'}</div>
           </div>
         </div>
 
-        <nav className="nav">
+        <nav className="nav" aria-label="Sections">
           {PUBLIC_NAV.map(link)}
           {isAdmin && <><div className="eyebrow nav-label">Manage</div>{ADMIN_NAV.map(link)}</>}
         </nav>
@@ -116,7 +173,7 @@ export default function Shell() {
       </aside>
 
       <header className="mobile-top">
-        <img src="/logo.jpg" alt="" />
+        <img src="/logo.webp" alt="" width={32} height={32} decoding="async" />
         <span className="display brand-name">Putts &amp; Pints</span>
         <span className="spacer" />
         {isAdmin && (
@@ -134,9 +191,9 @@ export default function Shell() {
         <button className="btn btn-ghost btn-sm btn-icon" onClick={() => setQr(true)} aria-label="Share"><QrCode size={18} /></button>
       </header>
 
-      <main className="main"><Outlet /></main>
+      <main id="main" className="main" tabIndex={-1}><Outlet /></main>
 
-      <nav className="tabbar">
+      <nav className="tabbar" aria-label="Sections">
         {[...PUBLIC_NAV, ...(isAdmin ? ADMIN_NAV.slice(0, 1) : [])].map(n => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'}><n.icon size={20} strokeWidth={1.75} />{n.shortLabel ?? n.label}</NavLink>
         ))}
@@ -152,7 +209,7 @@ export default function Shell() {
 
       {qr && (
         <Dialog title="Live view" onClose={() => setQr(false)}>
-          <div className="qr"><QRCodeSVG value={window.location.origin} size={220} bgColor="#F2EAD3" fgColor="#0B1220" /></div>
+          <LiveQr />
           <p className="muted" style={{ textAlign: 'center' }}>
             Scan to follow tonight's leaderboard, season standings and pots.<br />
             <span className="num faint">{window.location.host}</span>
@@ -181,6 +238,7 @@ export default function Shell() {
           </div>
         </Dialog>
       )}
+    </div>
     </div>
   )
 }

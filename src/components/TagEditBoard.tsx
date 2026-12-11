@@ -691,8 +691,9 @@ export default function TagEditBoard({
               </p>
             )}
             <div className="field">
-              <label>New Tag Number</label>
+              <label htmlFor="replace-tag-number">New Tag Number</label>
               <input
+                id="replace-tag-number"
                 type="number"
                 min={1}
                 inputMode="numeric"
@@ -702,8 +703,9 @@ export default function TagEditBoard({
               />
             </div>
             <div className="field">
-              <label>Graveyard Note</label>
+              <label htmlFor="replace-tag-note">Graveyard Note</label>
               <input
+                id="replace-tag-note"
                 type="text"
                 className="input"
                 placeholder="Lost tag"

@@ -1761,6 +1761,7 @@ await import('../src/lib/mobile-width.test')
 await import('../src/lib/special-events.test')
 await import('../src/lib/special-events-e2e.test')
 await import('../src/lib/putt-stations.test')
+await import('../src/lib/a11y.test')
 
 console.log('All rules checks passed ✔')
 

@@ -45,3 +45,35 @@ img { display: block; max-width: 100%; }
 
 /* Scrollbars ---------------------------------------------------------------- */
 * { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+
+/* The skip link is clipped in index.html until it is focused. */
+.skip-link:focus {
+  position: fixed;
+  left: 12px;
+  top: 12px;
+  z-index: 200;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 8px 12px;
+  overflow: visible;
+  clip: auto;
+  background: var(--orange);
+  color: var(--orange-ink);
+  font-weight: 700;
+  border-radius: var(--r);
+  text-decoration: none;
+}
+
+#main:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
