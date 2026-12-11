@@ -474,6 +474,7 @@ export default function Players() {
             className="input"
             type="search"
             placeholder="Search all players by name..."
+            aria-label="Search all players by name"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -688,7 +689,7 @@ export default function Players() {
       {editPlayer && (
         <Dialog title={`Edit Player: ${editPlayer.name}`} onClose={() => setEditPlayer(null)}>
           <div className="stack">
-            <div className="field">
+            <label className="field">
               <span>Full Name</span>
               <input
                 className="input"
@@ -697,15 +698,16 @@ export default function Players() {
                 onChange={(e) => setEditName(e.target.value)}
                 required
               />
-            </div>
+            </label>
 
             <div className="field">
-              <span>Division</span>
-              <div className="seg">
+              <span id="edit-player-division">Division</span>
+              <div className="seg" role="group" aria-labelledby="edit-player-division">
                 {DIVISIONS.map((d) => (
                   <button
                     key={d}
                     type="button"
+                    aria-pressed={editDivision === d}
                     className={editDivision === d ? 'on' : ''}
                     onClick={() => setEditDivision(d)}
                   >
@@ -715,7 +717,7 @@ export default function Players() {
               </div>
             </div>
 
-            <div className="field">
+            <label className="field">
               <span>Current Tag Number (Leave blank for no tag)</span>
               <input
                 className="input"
@@ -726,7 +728,7 @@ export default function Players() {
                 onChange={(e) => setEditTag(e.target.value)}
               />
               {!editInTags && <small className="muted">Turn on In tags to assign a number.</small>}
-            </div>
+            </label>
 
             <div className="row" style={{ justifyContent: 'space-between', padding: '6px 0' }}>
               <div>
@@ -784,7 +786,7 @@ export default function Players() {
               </div>
 
               <div className="grid-cols" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
-                <div className="field">
+                <label className="field">
                   <span>18-hole total (0-100)</span>
                   <input
                     className="input num"
@@ -800,7 +802,7 @@ export default function Players() {
                       }))
                     }
                   />
-                </div>
+                </label>
               </div>
 
               <div className="eyebrow" style={{ color: 'var(--teal)', marginTop: 8 }}>
@@ -822,7 +824,7 @@ export default function Players() {
 
               {(entryForm.made_final || isWeek1) && (
                 <div className="grid-cols" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
-                  <div className="field">
+                  <label className="field">
                     <span>Final 9 total (0-50)</span>
                     <input
                       className="input num"
@@ -838,7 +840,7 @@ export default function Players() {
                         }))
                       }
                     />
-                  </div>
+                  </label>
                 </div>
               )}
 
@@ -847,7 +849,7 @@ export default function Players() {
             </div>
 
             <div className="grid-cols" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-              <div className="field">
+              <label className="field">
                 <span>Place</span>
                 <input
                   className="input num"
@@ -862,16 +864,16 @@ export default function Players() {
                     }))
                   }
                 />
-              </div>
-              <div className="field">
+              </label>
+              <label className="field">
                 <span>Payout ($)</span>
                 <MoneyInput
                   value={entryForm.payout ?? 0}
                   disabled={isWeek1}
                   onChange={(v) => setEntryForm((prev) => ({ ...prev, payout: v }))}
                 />
-              </div>
-              <div className="field">
+              </label>
+              <label className="field">
                 <span>Points</span>
                 <input
                   className="input num"
@@ -886,11 +888,11 @@ export default function Players() {
                     }))
                   }
                 />
-              </div>
+              </label>
             </div>
 
             <div className="grid-cols" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
-              <div className="field">
+              <label className="field">
                 <span>Tag In</span>
                 <input
                   className="input num"
@@ -904,8 +906,8 @@ export default function Players() {
                     }))
                   }
                 />
-              </div>
-              <div className="field">
+              </label>
+              <label className="field">
                 <span>Tag Out</span>
                 <input
                   className="input num"
@@ -919,12 +921,12 @@ export default function Players() {
                     }))
                   }
                 />
-              </div>
+              </label>
             </div>
 
             {/* Awards toggles */}
-            <div className="field" style={{ marginTop: 4 }}>
-              <span>Bonus Awards Assigned</span>
+            <div className="field" style={{ marginTop: 4 }} role="group" aria-labelledby="entry-awards-label">
+              <span id="entry-awards-label">Bonus Awards Assigned</span>
               <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                 {AWARDS.map((a) => {
                   const has = entryForm.awards?.includes(a)
@@ -935,6 +937,7 @@ export default function Players() {
                       disabled={isWeek1}
                       className={`chip ${has ? 'chip-teal' : ''}`}
                       style={{ cursor: isWeek1 ? 'default' : 'pointer' }}
+                      aria-pressed={Boolean(has)}
                       onClick={() => {
                         if (isWeek1) return
                         const cur = entryForm.awards || []
@@ -966,7 +969,7 @@ export default function Players() {
       {addModal && (
         <Dialog title="Add New Player" onClose={() => setAddModal(false)}>
           <div className="stack">
-            <div className="field">
+            <label className="field">
               <span>Player Full Name</span>
               <input
                 className="input"
@@ -976,15 +979,16 @@ export default function Players() {
                 value={newName}
                 onChange={(e) => { setNewName(e.target.value); setAddError('') }}
               />
-            </div>
+            </label>
 
             <div className="field">
-              <span>Division</span>
-              <div className="seg">
+              <span id="new-player-division">Division</span>
+              <div className="seg" role="group" aria-labelledby="new-player-division">
                 {DIVISIONS.map((d) => (
                   <button
                     key={d}
                     type="button"
+                    aria-pressed={newDivision === d}
                     className={newDivision === d ? 'on' : ''}
                     onClick={() => setNewDivision(d)}
                   >
@@ -1002,7 +1006,7 @@ export default function Players() {
               <Toggle on={addInTags} onChange={setAddInTags} label="In tags" />
             </div>
 
-            <div className="field">
+            <label className="field">
               <span>Starting Tag Number (Optional)</span>
               <input
                 className="input"
@@ -1013,7 +1017,7 @@ export default function Players() {
                 onChange={(e) => setInitialTag(e.target.value)}
               />
               {!addInTags && <small className="muted">Turn on In tags to assign a number.</small>}
-            </div>
+            </label>
 
             {addError && <small className="field-error">{addError}</small>}
             <div style={{ marginTop: 16 }}>

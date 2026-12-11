@@ -49,6 +49,26 @@
 
 .main { min-width: 0; padding: 28px 36px 64px; max-width: 1480px; width: 100%; }
 
+.route-fallback { padding: 48px 16px; text-align: center; color: var(--text-2); }
+
+.shell { min-height: 100%; }
+.shell:has(.offline-banner) .sidebar {
+  top: var(--offline-banner-h, 0px);
+  height: calc(100vh - var(--offline-banner-h, 0px));
+}
+.offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: 90;
+  padding: 8px 16px;
+  background: var(--surface-2);
+  color: var(--text);
+  border-bottom: 1px solid var(--line-strong);
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .mobile-top, .tabbar { display: none; }
 
 /* Page header ---------------------------------------------------------------- */
@@ -411,6 +431,20 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
   user-select: none;
   transition: color var(--t);
 }
+.standings-table .sort-hit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  line-height: inherit;
+}
 .standings-table th.sortable:hover {
   color: var(--text);
 }
@@ -454,15 +488,18 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
 }
 
 @media (max-width: 860px) {
-  .app { grid-template-columns: minmax(0, 1fr); max-width: 100%; }
+  /* Lock the header row. Without it, the grid sizes that row from the logo's
+     intrinsic height for a moment, then snaps the page up. */
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr); max-width: 100%; }
   .sidebar { display: none; }
   .main { padding: 16px 16px 96px; }
   .mobile-top {
     display: flex; align-items: center; gap: 10px;
     position: sticky; top: 0; z-index: 30;
-    height: 56px; padding: 0 16px;
+    height: 56px; min-height: 0; max-height: 56px; padding: 0 16px;
     background: rgba(11, 18, 32, 0.92); backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--line);
+    overflow: hidden;
   }
   .mobile-top img { width: 32px; height: 32px; border-radius: 50%; }
   .mobile-top .brand-name { font-size: 19px; }
@@ -479,6 +516,8 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
   .page-head { padding-bottom: 14px; margin-bottom: 16px; }
   .page-title { font-size: 30px; }
   .sticky-division-bar { top: 56px; }
+  .shell:has(.offline-banner) .mobile-top { top: var(--offline-banner-h, 0px); }
+  .shell:has(.offline-banner) .sticky-division-bar { top: calc(56px + var(--offline-banner-h, 0px)); }
   .stat { border-right: 0; border-bottom: 1px solid var(--line); }
   .stat-value { font-size: 28px; }
   .table th {

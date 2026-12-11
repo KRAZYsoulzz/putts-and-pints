@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { draftAfterScoreSave, commitScoreEdit, type ScoreEdit } from '../lib/score-edit'
 import { parseMoney } from '../lib/validation'
@@ -27,15 +27,16 @@ export function PageHead({ eyebrow, title, children }: { eyebrow?: ReactNode; ti
   )
 }
 
-export function Seg<T extends string>({ value, options, onChange }: {
+export function Seg<T extends string>({ value, options, onChange, label }: {
   value: T
   options: { value: T; label: ReactNode; count?: number }[]
   onChange: (v: T) => void
+  label?: string
 }) {
   return (
-    <div className="seg" role="tablist">
+    <div className="seg" role="group" aria-label={label}>
       {options.map(o => (
-        <button key={o.value} role="tab" aria-selected={value === o.value}
+        <button key={o.value} type="button" aria-pressed={value === o.value}
           className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
           {o.label}{o.count != null && <span className="count">{o.count}</span>}
         </button>
@@ -47,7 +48,7 @@ export function Seg<T extends string>({ value, options, onChange }: {
 export function DivisionSeg({ value, onChange, counts }: {
   value: Division; onChange: (d: Division) => void; counts?: Record<Division, number>
 }) {
-  return <Seg value={value} onChange={onChange}
+  return <Seg label="Division" value={value} onChange={onChange}
     options={DIVISIONS.map(d => ({ value: d, label: DIVISION_LABEL[d], count: counts?.[d] }))} />
 }
 
@@ -56,23 +57,87 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
     className={`toggle ${on ? 'on' : ''}`} onClick={() => { if (!disabled) onChange(!on) }} />
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+let scrollLocks = 0
+function lockPageScroll() {
+  scrollLocks += 1
+  if (scrollLocks === 1) document.body.style.overflow = 'hidden'
+  return () => {
+    scrollLocks = Math.max(0, scrollLocks - 1)
+    if (scrollLocks === 0) document.body.style.overflow = ''
+  }
+}
+
+function topDialog(root: HTMLElement) {
+  const dialogs = document.querySelectorAll('[role="dialog"]')
+  return dialogs.length > 0 && dialogs[dialogs.length - 1] === root
+}
+
 export function Dialog({ title, onClose, children, footer, layer = 'base', wide = false }: {
   title: string; onClose: () => void; children: ReactNode; footer?: ReactNode
   /** Confirmations stack above the dialog that opened them. */
   layer?: 'base' | 'top'
   wide?: boolean
 }) {
+  const titleId = useId()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  useEffect(() => { onCloseRef.current = onClose })
+
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
+    const root = dialogRef.current
+    if (!root) return
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const unlock = lockPageScroll()
+    const focusable = () => Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => !el.hasAttribute('disabled'))
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && root.contains(active) && active !== root) return
+      const items = focusable()
+      ;(items[0] ?? root).focus()
+    })
+    const onKey = (e: KeyboardEvent) => {
+      if (!topDialog(root)) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onCloseRef.current()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const items = focusable()
+      if (items.length === 0) {
+        e.preventDefault()
+        root.focus()
+        return
+      }
+      const first = items[0]
+      const last = items[items.length - 1]
+      const active = document.activeElement
+      if (e.shiftKey && (active === first || active === root || !root.contains(active))) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && (active === last || !root.contains(active))) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('keydown', onKey)
+      unlock()
+      previouslyFocused?.focus()
+    }
+  }, [])
+
   return (
     <div className={`scrim${layer === 'top' ? ' scrim-top' : ''}`} onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div className={`dialog${wide ? ' dialog-wide' : ''}`} role="dialog" aria-modal="true">
+      <div ref={dialogRef} className={`dialog${wide ? ' dialog-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="dialog-head">
-          <h2 className="display dialog-title">{title}</h2>
-          <button className="btn btn-ghost btn-sm btn-icon" onClick={onClose} aria-label="Close"><X size={16} /></button>
+          <h2 id={titleId} className="display dialog-title">{title}</h2>
+          <button type="button" className="btn btn-ghost btn-sm btn-icon" onClick={onClose} aria-label="Close"><X size={16} /></button>
         </div>
         <div className="dialog-body">{children}</div>
         {footer && <div className="dialog-foot">{footer}</div>}
@@ -84,21 +149,47 @@ export function Dialog({ title, onClose, children, footer, layer = 'base', wide 
 /** Floating menu anchored at a point; closes on outside click / Escape. */
 export function Menu({ x, y, onClose, children }: { x: number; y: number; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  useEffect(() => { onCloseRef.current = onClose })
   useEffect(() => {
-    const close = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose() }
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const root = ref.current
+    const items = () => Array.from(root?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])
+    const close = (e: Event) => { if (!root?.contains(e.target as Node)) onCloseRef.current() }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCloseRef.current()
+        return
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return
+      const buttons = items()
+      if (buttons.length === 0) return
+      e.preventDefault()
+      const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+      const next = e.key === 'ArrowDown' ? (current + 1) % buttons.length
+        : e.key === 'ArrowUp' ? (current <= 0 ? buttons.length - 1 : current - 1)
+        : e.key === 'Home' ? 0
+        : buttons.length - 1
+      buttons[next]?.focus()
+    }
+    const onScroll = () => onCloseRef.current()
+    items()[0]?.focus()
     window.addEventListener('mousedown', close)
     window.addEventListener('keydown', key)
-    window.addEventListener('scroll', onClose, true)
+    window.addEventListener('scroll', onScroll, true)
     return () => {
       window.removeEventListener('mousedown', close)
       window.removeEventListener('keydown', key)
-      window.removeEventListener('scroll', onClose, true)
+      window.removeEventListener('scroll', onScroll, true)
     }
-  }, [onClose])
+  }, [])
   const left = Math.max(8, Math.min(x, window.innerWidth - 240))
   const top = Math.max(8, Math.min(y, window.innerHeight - 320))
-  return <div ref={ref} className="menu" style={{ left, top }} role="menu">{children}</div>
+  const items = Children.map(children, child => {
+    if (!isValidElement(child) || child.type !== 'button') return child
+    return cloneElement(child as ReactElement<{ role?: string; type?: string }>, { role: 'menuitem', type: 'button' })
+  })
+  return <div ref={ref} className="menu" style={{ left, top }} role="menu" aria-label="Awards">{items}</div>
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {

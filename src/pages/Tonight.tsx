@@ -253,6 +253,10 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
   const [searchParams] = useSearchParams()
   const isProjector = isProjectorMode(projectorMode, searchParams.toString())
   const isAdmin = effectiveIsAdmin(authIsAdmin, isProjector)
+  // /tv renders outside the app shell, so it needs its own main landmark.
+  // ?projector=true stays inside the shell, which already has one.
+  const Frame = projectorMode ? 'main' : 'div'
+  const frameProps = projectorMode ? { id: 'main', tabIndex: -1 as const } : {}
   const { liveSpecialEvent, events: specialEvents } = useSpecialEvents()
 
   const specialBanner = !isProjector && liveSpecialEvent ? (
@@ -680,7 +684,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
 
   if (!event) {
     return (
-      <div className={isProjector ? 'projector-page' : ''}>
+      <Frame {...frameProps} className={isProjector ? 'projector-page' : ''}>
         {specialBanner}
         <PageHead title="Tonight's Tournament" eyebrow="Putts & Pints">
           {isAdmin && (
@@ -735,8 +739,8 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                     reload()
                   } catch (err) { reportError(messageOf(err)) }
                 }}>
-                  <input className="input" type="date" value={upDate} onChange={e => setUpDate(e.target.value)} />
-                  <input className="input" placeholder="Event name" value={upName} onChange={e => setUpName(e.target.value)} />
+                  <input className="input" type="date" aria-label="Upcoming event date" value={upDate} onChange={e => setUpDate(e.target.value)} />
+                  <input className="input" placeholder="Event name" aria-label="Upcoming event name" value={upName} onChange={e => setUpName(e.target.value)} />
                   <button className="btn btn-primary" type="submit">{upEditId ? 'Save' : 'Add upcoming event'}</button>
                   {upEditId && <button className="btn" type="button" onClick={() => { setUpEditId(null); setUpDate(''); setUpName('') }}>Cancel</button>}
                 </form>
@@ -821,7 +825,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
             }}
           />
         )}
-      </div>
+      </Frame>
     )
   }
 
@@ -1948,22 +1952,22 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
         <div className="grid-2" style={{ gap: 16 }}>
           <div className="stack" style={{ gap: 6 }}>
             <div className="eyebrow">Payout Pool &amp; Allocation</div>
-            <div className="kv"><dt>Entry share (purse)</dt><dd>{counts[division]} × {money(settings.entryFee - settings.perfectRoundShare)}</dd></div>
-            <div className="kv"><dt>Bar match</dt><dd>+{money(barAmount)}</dd></div>
-            <div className="kv">
+            <dl className="kv"><dt>Entry share (purse)</dt><dd>{counts[division]} × {money(settings.entryFee - settings.perfectRoundShare)}</dd></dl>
+            <dl className="kv"><dt>Bar match</dt><dd>+{money(barAmount)}</dd></dl>
+            <dl className="kv">
               <dt>Fixed bonuses (Backup / PR pot)</dt>
               <dd style={{ color: fixedBonusTotal > 0 ? 'var(--orange)' : 'var(--text)' }}>{money(fixedBonusTotal)}</dd>
-            </div>
-            <div className="kv"><dt>Available pool</dt><dd style={{ color: 'var(--teal)' }}>{money(pool)}</dd></div>
-            <div className="kv"><dt>Allocated</dt><dd>{money(allocated)}</dd></div>
-            <div className="kv"><dt>Remainder to Perfect Round</dt><dd>+{money(toPerfectRound)}</dd></div>
+            </dl>
+            <dl className="kv"><dt>Available pool</dt><dd style={{ color: 'var(--teal)' }}>{money(pool)}</dd></dl>
+            <dl className="kv"><dt>Allocated</dt><dd>{money(allocated)}</dd></dl>
+            <dl className="kv"><dt>Remainder to Perfect Round</dt><dd>+{money(toPerfectRound)}</dd></dl>
             {toBackup > 0 && (
-              <div className="kv"><dt>Remainder to Backup</dt><dd>+{money(toBackup)} over the cap</dd></div>
+              <dl className="kv"><dt>Remainder to Backup</dt><dd>+{money(toBackup)} over the cap</dd></dl>
             )}
-            <div className="kv">
+            <dl className="kv">
               <dt>Left in the purse</dt>
               <dd style={{ color: purseLeft < -0.001 ? 'var(--danger)' : 'var(--text)' }}>{money(purseLeft)}</dd>
-            </div>
+            </dl>
             {result.bonuses.length > 0 && (
               <div style={{ marginTop: 6 }}>
                 <div className="eyebrow" style={{ marginBottom: 4 }}>Bonuses Hit So Far</div>
@@ -2086,7 +2090,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
   })()
 
   return (
-    <div className={`tonight-page${isPublicLeaderboard ? ' public-view' : ''}${isProjector ? ' projector-page' : ''}`}>
+    <Frame {...frameProps} className={`tonight-page${isPublicLeaderboard ? ' public-view' : ''}${isProjector ? ' projector-page' : ''}`}>
       {specialBanner}
       <PageHead
         eyebrow={`${event.name?.trim() ? `${event.name.trim()} · ` : ''}${event.event_date} · ${event.status}`}
@@ -2819,9 +2823,9 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
 
             <div className="panel panel-pad stack">
               <div className="eyebrow">Night Finances & Match</div>
-              <div className="kv"><dt>Total Field (Both Divs)</dt><dd>{counts.M + counts.W} players</dd></div>
-              <div className="kv"><dt>Combined Entry Pot</dt><dd>{money(moneyCalc.totalPot)}</dd></div>
-              <div className="kv"><dt>Bar Match ({settings.barMatchPct}%, max {money(settings.barMatchCap)})</dt><dd style={{ color: 'var(--orange)' }}>+{money(moneyCalc.barMatch)}</dd></div>
+              <dl className="kv"><dt>Total Field (Both Divs)</dt><dd>{counts.M + counts.W} players</dd></dl>
+              <dl className="kv"><dt>Combined Entry Pot</dt><dd>{money(moneyCalc.totalPot)}</dd></dl>
+              <dl className="kv"><dt>Bar Match ({settings.barMatchPct}%, max {money(settings.barMatchCap)})</dt><dd style={{ color: 'var(--orange)' }}>+{money(moneyCalc.barMatch)}</dd></dl>
               <div style={{ marginTop: 14 }} className="field">
                 <span>{division === 'M' ? "Men's" : "Women's"} Bar Match Contribution</span>
                 <MoneyInput
@@ -3837,30 +3841,30 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
               return (
             <div className="panel panel-pad stack">
               <div className="eyebrow">Payout Pool & Allocation</div>
-              <div className="kv"><dt>Entry share (purse)</dt><dd>{counts[division]} × {money(settings.entryFee - settings.perfectRoundShare)}</dd></div>
-              <div className="kv"><dt>Bar match</dt><dd>+{money(barAmount)}</dd></div>
+              <dl className="kv"><dt>Entry share (purse)</dt><dd>{counts[division]} × {money(settings.entryFee - settings.perfectRoundShare)}</dd></dl>
+              <dl className="kv"><dt>Bar match</dt><dd>+{money(barAmount)}</dd></dl>
               {bonusCost > 0 ? (
-                <div className="kv"><dt>Bonuses awarded</dt><dd>−{money(bonusCost)}</dd></div>
+                <dl className="kv"><dt>Bonuses awarded</dt><dd>−{money(bonusCost)}</dd></dl>
               ) : (
-                <div className="kv">
+                <dl className="kv">
                   <dt>Fixed bonuses (Backup / PR pot)</dt>
                   <dd style={{ color: fixedBonusTotal > 0 ? 'var(--orange)' : 'var(--text)' }}>{money(fixedBonusTotal)}</dd>
-                </div>
+                </dl>
               )}
-              <div className="kv"><dt>Available pool</dt><dd style={{ color: 'var(--teal)' }}>{money(pool)}</dd></div>
-              <div className="kv"><dt>Allocated</dt><dd>{money(allocated)}</dd></div>
-              <div className="kv"><dt>Remainder to Perfect Round</dt><dd>+{money(toPerfectRound)}</dd></div>
+              <dl className="kv"><dt>Available pool</dt><dd style={{ color: 'var(--teal)' }}>{money(pool)}</dd></dl>
+              <dl className="kv"><dt>Allocated</dt><dd>{money(allocated)}</dd></dl>
+              <dl className="kv"><dt>Remainder to Perfect Round</dt><dd>+{money(toPerfectRound)}</dd></dl>
               {toBackup > 0 && (
-                <div className="kv"><dt>Remainder to Backup</dt><dd>+{money(toBackup)} over the cap</dd></div>
+                <dl className="kv"><dt>Remainder to Backup</dt><dd>+{money(toBackup)} over the cap</dd></dl>
               )}
-              <div className="kv">
+              <dl className="kv">
                 <dt>Left in the purse</dt>
                 <dd style={{ color: purseLeft < -0.001 ? 'var(--danger)' : 'var(--text)' }}>{money(purseLeft)}</dd>
-              </div>
-              <div className="kv" style={{ borderTop: '1px solid var(--line-strong)', paddingTop: 10, marginTop: 2 }}>
+              </dl>
+              <dl className="kv" style={{ borderTop: '1px solid var(--line-strong)', paddingTop: 10, marginTop: 2 }}>
                 <dt>Perfect Round entries ({counts[division]} × {money(settings.perfectRoundShare)})</dt>
                 <dd style={{ color: 'var(--orange)' }}>+{money(prEntryShare)}</dd>
-              </div>
+              </dl>
 
               {isAdmin && canEditPayouts && renderPayoutControls(true)}
 
@@ -3942,7 +3946,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                     })
                     .filter((n): n is string => Boolean(n))
                   return (
-                  <div key={b.type} className="kv">
+                  <dl key={b.type} className="kv">
                     <dt>
                       {AWARD_LABEL[b.type]}
                       {winnerNames.length > 0 && (
@@ -3952,7 +3956,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                       )}
                     </dt>
                     <dd style={{ color: 'var(--orange)' }}>{detail}</dd>
-                  </div>
+                  </dl>
                   )
                 })}
               </div>
@@ -4034,7 +4038,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                 </div>
               )}
 
-              <div className="field">
+              <label className="field">
                 <span>Search Roster (Men&apos;s &amp; Women&apos;s)</span>
                 <input
                   ref={searchInputRef}
@@ -4061,7 +4065,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                     }
                   }}
                 />
-              </div>
+              </label>
 
               <div style={{ maxHeight: 240, overflowY: 'auto' }} className="stack">
                 {matchingActive.map(p => {
@@ -4158,7 +4162,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
 
             <div className="stack" style={{ gap: 8 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-                <div className="field">
+                <label className="field">
                   <span>Men's card size ({counts.M})</span>
                   <input
                     className="input"
@@ -4174,8 +4178,8 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                       }
                     }}
                   />
-                </div>
-                <div className="field">
+                </label>
+                <label className="field">
                   <span>Women's card size ({counts.W})</span>
                   <input
                     className="input"
@@ -4191,14 +4195,14 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
                       }
                     }}
                   />
-                </div>
+                </label>
               </div>
               <span className="muted" style={{ fontSize: 11 }}>
                 Recommended: 4. When player counts don't divide evenly, group sizes differ by at most 1 (e.g. 14 players = 4, 4, 3, 3).
               </span>
             </div>
 
-            <div className="field">
+            <div className="field" role="radiogroup" aria-label="Sort order within division">
               <span>Sort order within division</span>
               <div className="stack" style={{ gap: 8, marginTop: 4 }}>
                 <label className="row" style={{ gap: 8, cursor: 'pointer', alignItems: 'center' }}>
@@ -4306,7 +4310,7 @@ export default function Tonight({ projectorMode }: TonightProps = {}) {
           onClose={() => setScorerModal(null)}
         />
       )}
-    </div>
+    </Frame>
   )
 }
 
@@ -4323,14 +4327,14 @@ function StartEventDialog({ name, date, onName, onDate, onClose, onCreate }: {
   return (
     <Dialog title="Start New Event" onClose={onClose}>
       <div className="stack">
-        <div className="field">
+        <label className="field">
           <span>Event name (optional)</span>
           <input className="input" type="text" placeholder="e.g. Week 4" value={name} onChange={e => onName(e.target.value)} autoFocus />
-        </div>
-        <div className="field">
+        </label>
+        <label className="field">
           <span>Date</span>
           <input className="input" type="date" value={date} onChange={e => onDate(e.target.value)} />
-        </div>
+        </label>
         {error && <small className="field-error">{error}</small>}
         <button className="btn btn-primary btn-block" disabled={busy || !date} onClick={async () => {
           setBusy(true)

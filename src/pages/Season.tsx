@@ -346,7 +346,7 @@ export default function SeasonPage() {
       {newSeasonModal && (
         <Dialog title="Create New Season" onClose={() => setNewSeasonModal(false)}>
           <div className="stack">
-            <div className="field">
+            <label className="field">
               <span>Season Name</span>
               <input
                 className="input"
@@ -358,7 +358,7 @@ export default function SeasonPage() {
               />
               {seasonError && <small className="field-error">{seasonError}</small>}
               <small className="muted">Everyone’s In tags switch turns off. This season starts with no tag numbers.</small>
-            </div>
+            </label>
             <div style={{ marginTop: 14 }}>
               <button className="btn btn-primary btn-block" onClick={handleCreateSeason}>
                 Create &amp; Activate
@@ -376,14 +376,14 @@ export default function SeasonPage() {
                 Week 1 scores stay as played.
               </div>
             )}
-            <div className="field">
+            <label className="field">
               <span>Event name (optional)</span>
               <input className="input" type="text" disabled={isSeason9Week1(editEvent)} value={editName} onChange={e => setEditName(e.target.value)} placeholder="e.g. Week 4" autoFocus />
-            </div>
-            <div className="field">
+            </label>
+            <label className="field">
               <span>Date</span>
               <input className="input" type="date" disabled={isSeason9Week1(editEvent)} value={editDate} onChange={e => setEditDate(e.target.value)} />
-            </div>
+            </label>
             <p className="muted" style={{ fontSize: 12, margin: 0 }}>
               {editEvent.status === 'complete'
                 ? 'A finalized night can be renamed here. Open it and choose Reopen to change scores.'
@@ -404,51 +404,51 @@ export default function SeasonPage() {
             </p>
 
             <div className="grid-cols" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-              <div className="field">
+              <label className="field">
                 <span>Men's Perfect Round</span>
                 <MoneyInput
                   value={carryover.prM}
                   onChange={(v) => setCarryover((prev) => ({ ...prev, prM: v }))}
                 />
-              </div>
-              <div className="field">
+              </label>
+              <label className="field">
                 <span>Women's Perfect Round</span>
                 <MoneyInput
                   value={carryover.prW}
                   onChange={(v) => setCarryover((prev) => ({ ...prev, prW: v }))}
                 />
-              </div>
+              </label>
 
-              <div className="field" style={{ gridColumn: 'span 2' }}>
+              <label className="field" style={{ gridColumn: 'span 2' }}>
                 <span>Perfect 5 Pot (Shared)</span>
                 <MoneyInput
                   value={carryover.p5}
                   onChange={(v) => setCarryover((prev) => ({ ...prev, p5: v }))}
                 />
-              </div>
+              </label>
 
-              <div className="field" style={{ gridColumn: 'span 2' }}>
+              <label className="field" style={{ gridColumn: 'span 2' }}>
                 <span>Perfect 4 Pot (Shared)</span>
                 <MoneyInput
                   value={carryover.p4}
                   onChange={(v) => setCarryover((prev) => ({ ...prev, p4: v }))}
                 />
-              </div>
+              </label>
 
-              <div className="field">
+              <label className="field">
                 <span>Men's High Score Pot</span>
                 <MoneyInput
                   value={carryover.hsM}
                   onChange={(v) => setCarryover((prev) => ({ ...prev, hsM: v }))}
                 />
-              </div>
-              <div className="field">
+              </label>
+              <label className="field">
                 <span>Women's High Score Pot</span>
                 <MoneyInput
                   value={carryover.hsW}
                   onChange={(v) => setCarryover((prev) => ({ ...prev, hsW: v }))}
                 />
-              </div>
+              </label>
             </div>
 
             {carryError && <small className="field-error">{carryError}</small>}

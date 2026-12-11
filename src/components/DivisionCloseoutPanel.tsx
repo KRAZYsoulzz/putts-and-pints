@@ -64,29 +64,29 @@ export function DivisionCloseoutPanel({
           {previewText}
         </pre>
       )}
-      <div className="kv">
+      <dl className="kv">
         <dt>Division closed</dt>
         <dd className="division-closed">Division closed: {info.closed ? 'Yes' : 'No'}</dd>
-      </div>
-      <div className="kv">
+      </dl>
+      <dl className="kv">
         <dt>Shared P4/P5 pots</dt>
         <dd className="shared-pots-posted">Shared pots posted: {info.sharedPosted ? 'Yes' : 'No'}</dd>
-      </div>
-      <div className="kv">
+      </dl>
+      <dl className="kv">
         <dt>Correction draft</dt>
         <dd className="correction-pending">Correction pending: {info.correctionPending ? 'Yes' : 'No'}</dd>
-      </div>
+      </dl>
       {heldTotal > 0 && !info.sharedPosted && (
-        <div className="kv">
+        <dl className="kv">
           <dt>Held P4/P5 reserve</dt>
           <dd>{money(heldTotal)} (until both divisions close)</dd>
-        </div>
+        </dl>
       )}
       {releasedReserve > 0 && info.sharedPosted && (
-        <div className="kv">
+        <dl className="kv">
           <dt>Released reserve to Perfect Round</dt>
           <dd>+{money(releasedReserve)}</dd>
-        </div>
+        </dl>
       )}
       {(onCloseDivision || onStartCorrection) && (
         <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>

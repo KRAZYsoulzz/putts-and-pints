@@ -1187,18 +1187,18 @@ export default function SpecialEvents() {
 
             <div className="panel panel-pad stack">
               <div className="eyebrow">Event Money Breakdown</div>
-              <div className="kv">
+              <dl className="kv">
                 <dt>Total Entry Pot ({finances.participantCount} × {money(event.config.entryFee)})</dt>
                 <dd>{money(finances.totalEntryPot)}</dd>
-              </div>
-              <div className="kv">
+              </dl>
+              <dl className="kv">
                 <dt>{event.config.courseFundLabel} ({money(event.config.courseFundShare)}/ea)</dt>
                 <dd>{money(finances.courseFund)}</dd>
-              </div>
-              <div className="kv">
+              </dl>
+              <dl className="kv">
                 <dt>Ace Pot / CTP ({money(event.config.aceShare)}/ea)</dt>
                 <dd style={{ color: 'var(--teal)' }}>{money(finances.acePot)}</dd>
-              </div>
+              </dl>
               <div className="kv total">
                 <dt>Team Payout Purse ({money(finances.payoutShare)}/ea)</dt>
                 <dd style={{ color: 'var(--orange)' }}>{money(finances.payoutPurse)}</dd>
@@ -2183,11 +2183,11 @@ export default function SpecialEvents() {
               {/* Closeout Summary Card */}
               <div className="panel panel-pad stack">
                 <div className="eyebrow">Cash Payout Checklist</div>
-                <div className="kv">
+                <dl className="kv">
                   <dt>{event.config.courseFundLabel}</dt>
                   <dd>{money(finances.courseFund)}</dd>
-                </div>
-                <div className="kv">
+                </dl>
+                <dl className="kv">
                   <dt>
                     {event.aceResolution.mode === 'ace'
                       ? `Ace Pot (${acePayouts.length} winner${acePayouts.length === 1 ? '' : 's'})`
@@ -2202,13 +2202,13 @@ export default function SpecialEvents() {
                           .join(', ')
                       : money(finances.acePot)}
                   </dd>
-                </div>
-                <div className="kv">
+                </dl>
+                <dl className="kv">
                   <dt>Team Payouts Allocated</dt>
                   <dd style={{ color: 'var(--orange)' }}>
                     {money(allocatedTeamPurse)} / {money(purseTotal)}
                   </dd>
-                </div>
+                </dl>
               </div>
             </div>
 
@@ -2328,7 +2328,7 @@ export default function SpecialEvents() {
                     />
 
                     {event.aceResolution.mode === 'ctp' && (
-                      <div className="field">
+                      <label className="field">
                         <span>CTP Winner (Winner takes all {money(finances.acePot)})</span>
                         <select
                           className="select"
@@ -2350,7 +2350,7 @@ export default function SpecialEvents() {
                             </option>
                           ))}
                         </select>
-                      </div>
+                      </label>
                     )}
 
                     {event.aceResolution.mode === 'ace' && (
@@ -2450,6 +2450,7 @@ export default function SpecialEvents() {
             <div className="field">
               <span>Pool Assignment</span>
               <Seg
+                label="Pool assignment"
                 value={checkinPool}
                 onChange={setCheckinPool}
                 options={[
@@ -2470,6 +2471,7 @@ export default function SpecialEvents() {
                 className="input"
                 autoFocus
                 placeholder="Type player name..."
+                aria-label="Search roster or type a walk-up name"
                 value={searchName}
                 onChange={e => {
                   setSearchName(e.target.value)
@@ -2820,7 +2822,7 @@ export default function SpecialEvents() {
                   </div>
                 ))}
               </div>
-              <div className="field">
+              <label className="field">
                 <span>Enter 4-Digit Card PIN</span>
                 <input
                   className="input num"
@@ -2839,7 +2841,7 @@ export default function SpecialEvents() {
                   }}
                 />
                 {pinError && <small className="field-error">{pinError}</small>}
-              </div>
+              </label>
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
@@ -3325,7 +3327,7 @@ function NewSpecialEventDialog({
           </button>
         )}
 
-        <div className="field">
+        <label className="field">
           <span>Event Name</span>
           <input
             className="input"
@@ -3333,10 +3335,10 @@ function NewSpecialEventDialog({
             onChange={e => onName(e.target.value)}
             placeholder="e.g. Black Friday Draw Dubs"
           />
-        </div>
+        </label>
 
         <div className="grid-cols" style={{ gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <div className="field">
+          <label className="field">
             <span>Date</span>
             <input
               className="input"
@@ -3344,8 +3346,8 @@ function NewSpecialEventDialog({
               value={newDate}
               onChange={e => onDate(e.target.value)}
             />
-          </div>
-          <div className="field">
+          </label>
+          <label className="field">
             <span>Location</span>
             <input
               className="input"
@@ -3353,54 +3355,54 @@ function NewSpecialEventDialog({
               onChange={e => onLocation(e.target.value)}
               placeholder="Gateway Park - Trinity Side"
             />
-          </div>
+          </label>
         </div>
 
         <div className="grid-cols" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-          <div className="field">
+          <label className="field">
             <span>Entry Fee</span>
             <MoneyInput value={newEntryFee} onChange={onEntryFee} />
-          </div>
-          <div className="field">
+          </label>
+          <label className="field">
             <span>Ace / CTP</span>
             <MoneyInput value={newAceShare} onChange={onAceShare} />
-          </div>
-          <div className="field">
+          </label>
+          <label className="field">
             <span>Course Fund</span>
             <MoneyInput value={newCourseShare} onChange={onCourseShare} />
-          </div>
+          </label>
         </div>
 
         <div className="muted" style={{ fontSize: 12 }}>
           Remaining <strong>{money(purseShare)}/player</strong> goes to the Team Payout Purse.
         </div>
 
-        <div className="field">
+        <label className="field">
           <span>Course Fund Label</span>
           <input
             className="input"
             value={newCourseLabel}
             onChange={e => onCourseLabel(e.target.value)}
           />
-        </div>
+        </label>
 
         <div className="grid-cols" style={{ gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <div className="field">
+          <label className="field">
             <span>Holes 1-9 Format</span>
             <input
               className="input"
               value={newFrontLabel}
               onChange={e => onFrontLabel(e.target.value)}
             />
-          </div>
-          <div className="field">
+          </label>
+          <label className="field">
             <span>Holes 10-18 Format</span>
             <input
               className="input"
               value={newBackLabel}
               onChange={e => onBackLabel(e.target.value)}
             />
-          </div>
+          </label>
         </div>
 
         {!isEdit && (
@@ -3410,7 +3412,7 @@ function NewSpecialEventDialog({
           </div>
         )}
 
-        <div className="field">
+        <label className="field">
           <span>Schedule / Notes (optional)</span>
           <input
             className="input"
@@ -3418,7 +3420,7 @@ function NewSpecialEventDialog({
             onChange={e => onNotes(e.target.value)}
             placeholder="9am signup, 9:45 draw..."
           />
-        </div>
+        </label>
 
         {newError && <small className="field-error">{newError}</small>}
 

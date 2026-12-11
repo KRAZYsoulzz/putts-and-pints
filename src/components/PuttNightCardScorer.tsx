@@ -173,7 +173,7 @@ export default function PuttNightCardScorer({
             )}
           </div>
 
-          <div className="field">
+          <label className="field">
             <span>Enter 4-Digit Card PIN</span>
             <input
               className="input num"
@@ -192,7 +192,7 @@ export default function PuttNightCardScorer({
               }}
             />
             {pinError && <small className="field-error">{pinError}</small>}
-          </div>
+          </label>
 
           <button
             type="submit"
